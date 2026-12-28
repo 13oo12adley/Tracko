@@ -100,15 +100,16 @@ export function LogPage() {
         </p>
       )}
       <section aria-label="Add food" className="mt-5 scroll-mt-3 rounded-xl bg-flesh p-3">
-        <textarea rows={Math.min(7, Math.max(2, text.split('\n').length, Math.ceil(text.length / 38)))} value={text} onChange={(e) => setText(e.target.value)}
-          aria-label="What did you eat?" placeholder="2 eggs, toast with butter, 8 oz milk" autoCapitalize="sentences"
+        <label htmlFor="entry" className="block px-1 font-display text-xl font-bold">What did you eat?</label>
+        <textarea id="entry" rows={Math.min(7, Math.max(3, text.split('\n').length, Math.ceil(text.length / 34)))} value={text} onChange={(e) => setText(e.target.value)}
+          placeholder={'Tap here and type your meal\nExample: 2 eggs, toast, 8 oz milk'} autoCapitalize="sentences"
           onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); log() } }}
-          className="block w-full resize-none bg-transparent px-1 text-lg leading-snug outline-none placeholder:text-soft" />
+          className="entry mt-2 block w-full resize-none rounded-lg px-3 py-2.5 text-lg leading-snug" />
         <div className="mt-2 flex gap-2">
           <select aria-label="Meal" className="field !w-auto" value={target} onChange={(e) => setMeal(e.target.value as MealType)}>
             {MEALS.map((m) => <option key={m} value={m}>{m === 'snack' ? 'Snack' : MEAL_NAME[m]}</option>)}
           </select>
-          <button className="btn btn-main flex-1 tabular-nums" disabled={!ready.length} onClick={log}>
+          <button className="btn btn-main btn-log flex-1 tabular-nums" disabled={!ready.length} onClick={log}>
             {ready.length ? `Log ${ready.length} ${ready.length === 1 ? 'item' : 'items'}, ${int(pending.kcal)} kcal` : 'Log'}
           </button>
         </div>
@@ -218,7 +219,7 @@ function EntrySheet({ e, onClose }: { e: LogEntry; onClose: () => void }) {
           {MEALS.map((m) => <option key={m} value={m}>{m === 'snack' ? 'Snack' : MEAL_NAME[m]}</option>)}
         </select>
       </label>
-      <AmountPicker food={{ ...per100, portions: food?.portions, servingG: food?.servingG }} start={{ grams: e.grams, label: e.amountLabel }} saveLabel="Save amount"
+      <AmountPicker food={{ ...per100, portions: food?.portions ?? [], servingG: food?.servingG, name: food?.name, group: food?.group }} start={{ grams: e.grams, label: e.amountLabel }} saveLabel="Save amount"
         onSave={(v) => { updateEntry(e.id, { grams: v.grams, amountLabel: v.label, ...macrosFor(per100, v.grams) }); onClose() }} />
       <button className="btn mt-2 w-full text-beet" onClick={() => { removeEntries([e.id]); onClose() }}>Delete from log</button>
     </Sheet>

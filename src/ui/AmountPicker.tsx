@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { fmt, macrosFor } from '../lib/amount'
+import { fmt, macrosFor, servingOf } from '../lib/amount'
 import type { Food, Macros } from '../lib/types'
 import { int, MacroLine } from './bits'
 
@@ -7,9 +7,10 @@ const OZ = 28.3495
 interface Value { grams: number; label: string }
 
 /** Set an amount in grams, ounces or any serving the food has on file. */
-export function AmountPicker({ food, start, onSave, saveLabel }: { food: Macros & Partial<Pick<Food, 'portions' | 'servingG'>>; start: Value; onSave: (v: Value) => void; saveLabel: string }) {
+export function AmountPicker({ food, start, onSave, saveLabel }: { food: Macros & Partial<Pick<Food, 'portions' | 'servingG' | 'name' | 'group'>>; start: Value; onSave: (v: Value) => void; saveLabel: string }) {
+  const serving = food.servingG && food.name ? servingOf(food as Food) : food.servingG
   const units: [string, number][] = [['g', 1], ['oz', OZ], ...(food.portions ?? [])]
-  if (food.servingG && !units.some(([, g]) => g === food.servingG)) units.push(['typical serving', food.servingG])
+  if (serving && !units.some(([, g]) => g === serving)) units.push(['typical serving', serving])
   const inOz = / oz$/.test(start.label) && !/fl oz$/.test(start.label)
   const [unit, setUnit] = useState(inOz ? 1 : 0)
   const [text, setText] = useState(fmt(inOz ? start.grams / OZ : start.grams))

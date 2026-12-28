@@ -14,6 +14,10 @@
   --corn: #f3c64f;
   --avocado: #a3c566;
   --on-ink: #211a2b;
+  --paper: #f5eff8;
+  --on-paper: #211a2b;
+  --paper-edge: #f5eff8;
+  --paper-hint: #6b5b7a;
   color-scheme: dark;
 }
 [data-theme='light'] {
@@ -27,6 +31,10 @@
   --corn: #b07d00;
   --avocado: #5b7f1d;
   --on-ink: #ffffff;
+  --paper: #ffffff;
+  --on-paper: #2a1f36;
+  --paper-edge: #2a1f36;
+  --paper-hint: #6b5b7a;
   color-scheme: light;
 }
 @theme inline {
@@ -61,6 +69,12 @@
   .btn-main { background: var(--ink); color: var(--on-ink); }
   .btn:disabled { opacity: 0.45; }
   .field { width: 100%; min-height: 2.75rem; padding: 0.5rem 0.75rem; border-radius: 0.6rem; background: var(--skin); border: 1px solid var(--rule); }
+  /* The one place to type, so it is the brightest thing on the page */
+  .entry { background: var(--paper); color: var(--on-paper); border: 2px solid var(--paper-edge); caret-color: var(--on-paper); }
+  .entry::placeholder { color: var(--paper-hint); opacity: 1; }
+  .entry:focus { outline: 3px solid var(--corn); outline-offset: 1px; }
+  /* Quiet until there is something to log */
+  .btn-log:disabled { background: transparent; color: var(--soft); border: 1px solid var(--rule); opacity: 1; }
   .sheet { position: fixed; inset: auto 0 0 0; margin: 0 auto; width: 100%; max-width: 34rem; max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; background: var(--flesh); border-radius: 1.1rem 1.1rem 0 0; padding: 1.1rem 1rem calc(env(safe-area-inset-bottom) + 1rem); }
   .sheet[open] { animation: rise 0.18s ease-out; }
   /* The part of the bar that is typed but not logged yet */

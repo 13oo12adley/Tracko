@@ -62,7 +62,7 @@ export function DayHeader({ day, setDay, eaten, pending, goal, loaded }: { loade
       </div>
       <p className="mt-4 flex items-baseline justify-between">
         <span><span className="font-display text-4xl font-extrabold tabular-nums tracking-tight">{loaded ? int(eaten.kcal) : '…'}</span> kcal{pending.kcal >= 0.5 && <span className="text-soft"> + {int(pending.kcal)} not logged</span>}</span>
-        {goal && <span className="tabular-nums text-soft">{left >= 0 ? `${int(left)} left` : `${int(-left)} over`}{pending.kcal < 0.5 && ` of ${int(goal.kcal)}`}</span>}
+        {goal && <span className="tabular-nums text-soft">{left >= 0 ? `${int(left)} left` : `${int(-left)} over`}{pending.kcal < 0.5 && `${left >= 0 ? ' of' : ''} ${int(goal.kcal)}`}</span>}
       </p>
       <EnergyBar eaten={eaten} pending={pending} goal={goal?.kcal} />
       <dl className="mt-2 flex justify-between gap-2">

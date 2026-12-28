@@ -62,6 +62,16 @@ function density(food: Food, unit: string, phrase: Set<string>): number | null {
 }
 export const isDrink = (f: Food) => f.group === 'b' || f.portions.some(([l]) => l.startsWith('fl oz'))
 
+/** USDA gives some drinks a "serving" of one fluid ounce. Nobody means that by "a beer". */
+export function servingOf(food: Food): number {
+  const oz = food.portions.find(([l]) => l.startsWith('fl oz'))?.[1]
+  if (food.group !== 'b' || !oz || food.servingG > oz * 1.1 || food.kcal > 190 || /concentrate|cream|lemon juice|lime juice/i.test(food.name)) return food.servingG
+  if (/beer|malt|carbonated|soft drink|energy/i.test(food.name)) return oz * 12
+  const usual = food.portions.find(([l, g]) => !l.startsWith('fl oz') && g >= 100 && g <= 400)
+  if (usual) return usual[1]
+  return oz * (/wine/i.test(food.name) ? 5 : 8)
+}
+
 export function resolveAmount(food: Food, q: Quantity & { phrase: string }): Amount {
   const phrase = new Set(tokenize(q.phrase))
   const n = q.qty ?? 1
@@ -81,7 +91,7 @@ export function resolveAmount(food: Food, q: Quantity & { phrase: string }): Amo
   if (q.unit && (q.unit in MASS_G || q.unit in VOLUME_ML)) return measured(n, q.unit)
 
   const serving = (why: string): Amount => ({
-    grams: n * food.servingG,
+    grams: n * servingOf(food),
     label: `${fmt(n)} ${plural('serving', n)}`,
     guess: why,
   })

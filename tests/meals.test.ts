@@ -50,7 +50,7 @@ describe('matching', () => {
   it.each([
     ['14 honey hot wings', 14 * 35], ['6 buffalo wings', 6 * 35], ['10 chicken wings', 350], ['10 boneless wings', 350],
     ['15 m&ms', 10.5], ['4 oreos', 44], ['3 cokes', 3 * 372], ['2 beers', 720], ['8 baby carrots', 80], ['10 cherry tomatoes', 170],
-    ['4 celery sticks', 16], ['10 tater tots', 79], ['2 egg rolls', 128], ['2 bratwursts', 150], ['3 donuts', 225], ['20 grapes', 140], ['1 dozen eggs', 600], ['2 dozen hot wings', 840], ['3 bananas', 378], ['2 pork chops', 240],
+    ['4 celery sticks', 16], ['10 tater tots', 79], ['2 egg rolls', 128], ['2 bratwursts', 150], ['3 donuts', 225], ['20 grapes', 140], ['non-alcoholic beer', 355], ['whiskey', 42], ['1 dozen eggs', 600], ['2 dozen hot wings', 840], ['3 bananas', 378], ['2 pork chops', 240],
   ])('counts pieces, not servings: %s', (s, g) => expect(Math.round(read(s)[0].amount!.grams * 10) / 10).toBeCloseTo(g, 0))
   it('a name you chose beats the built-in one', () => {
     const ix = makeIndex(), other = ix.search('soft drink cola diet')[0].food
