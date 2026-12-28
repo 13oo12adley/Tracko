@@ -1,58 +1,85 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { rememberName, saveFood, useLibrary } from '../lib/library'
-import { lookup, searchOff, type LookupResult, type NewFood } from '../lib/lookup'
+import { lookup, type LookupResult, type NewFood } from '../lib/lookup'
 import { getSettings } from '../lib/settings'
 import type { Food } from '../lib/types'
 import { FoodRow } from './bits'
 import { FoodForm } from './FoodForm'
 
 const EMPTY: NewFood = { name: '', source: 'custom', group: 'o', kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, sugar: 0, sodium: 0, portions: [], servingG: 100, isFavorite: 0, lastUsedAt: 0 }
+type Online = 'idle' | 'busy' | LookupResult | { failed: string }
 
-/** Search on the phone, then online, or type a label in. The choice is remembered for this wording. */
+/** One search box: foods on the phone as you type, foods online when you press Search. One tap picks. */
 export function FoodFinder({ phrase, unit, current, onPick }: { phrase: string; unit: string; current?: number; onPick: (f: Food) => void }) {
   const { index } = useLibrary()
   const [q, setQ] = useState(phrase)
-  const [online, setOnline] = useState<'idle' | 'busy' | LookupResult | { failed: string }>('idle')
-  const [form, setForm] = useState<NewFood | null>(null)
+  const [online, setOnline] = useState<Online>('idle')
+  const [label, setLabel] = useState(false)
   const local = useMemo(() => index.search(q, { limit: 8, prefix: true }).filter((h) => h.coverage > 0.5), [index, q])
+  const box = useRef<HTMLInputElement>(null)
+  const turn = useRef(0)
 
-  const choose = async (f: Food) => { if (phrase) await rememberName(phrase, f.id); onPick(f) }
-  const goOnline = async (which: 'both' | 'off') => {
+  async function search() {
+    const query = q.trim()
+    if (!query) { box.current?.focus(); return }
+    box.current?.blur() // put the keyboard away so the results can be seen
+    const mine = ++turn.current
     setOnline('busy')
     try {
-      setOnline(which === 'both' ? await lookup(q, getSettings().fdcKey) : { foods: await searchOff(q), from: 'off' })
+      const r = await lookup(query, getSettings().fdcKey)
+      if (mine === turn.current) setOnline(r)
     } catch {
-      setOnline({ failed: navigator.onLine ? 'The food databases could not be reached. Try again in a minute, or enter the label yourself.' : 'You are offline. Enter the label yourself, or try again when you have a connection.' })
+      if (mine === turn.current) setOnline({ failed: navigator.onLine ? 'The food databases are not answering. Try again in a minute.' : 'You are offline. Connect and search again.' })
     }
   }
-  if (form) {
+  // Nothing here matches what was typed, so go straight to looking online.
+  useEffect(() => { if (phrase && !local.length) void search() }, []) // eslint-disable-line
+
+  const pick = async (f: Food | NewFood) => {
+    const food = 'id' in f ? f : await saveFood(f)
+    if (phrase) await rememberName(phrase, food.id)
+    onPick(food)
+  }
+
+  if (label) {
     return (
       <>
-        <button className="mb-3 min-h-11 font-semibold text-soft" onClick={() => setForm(null)}>‹ Back to results</button>
-        <FoodForm start={form} unit={unit} onSave={async (f) => choose(await saveFood(f))} />
+        <button className="mb-2 min-h-11 font-semibold text-soft" onClick={() => setLabel(false)}>‹ Back to search</button>
+        <FoodForm start={{ ...EMPTY, name: q.trim() }} unit={unit} onSave={pick} />
       </>
     )
   }
+  const found = typeof online === 'object' && 'foods' in online ? online : null
   return (
     <div>
-      <input type="search" enterKeyHint="search" className="field" aria-label="Search foods" value={q} onChange={(e) => { setQ(e.target.value); setOnline('idle') }} />
-      {online === 'idle' && <div className="mt-1">{local.map((h) => <FoodRow key={h.food.id} food={h.food} selected={h.food.id === current} onClick={() => choose(h.food)} />)}</div>}
-      {online === 'idle' && !local.length && <p className="mt-3 text-soft">Nothing on this phone matches. Look it up online once and it stays here.</p>}
-      {online === 'busy' && <p role="status" className="mt-3 text-soft">Searching…</p>}
-      {typeof online === 'object' && 'failed' in online && <p role="alert" className="mt-3">{online.failed}</p>}
-      {typeof online === 'object' && 'foods' in online && (
-        <div className="mt-3">
-          {online.note && <p className="mb-1 text-soft">{online.note}</p>}
-          <p className="text-sm text-soft">{online.foods.length ? `From ${online.from === 'usda' ? 'USDA' : 'Open Food Facts'}, per 100 g` : 'Nothing found online. Try fewer words, or enter the label yourself.'}</p>
-          {online.foods.map((f, i) => <FoodRow key={i} food={f} onClick={() => setForm(f)} />)}
+      <form className="sticky -top-4 z-10 -mx-4 bg-flesh px-4 pb-3 pt-1" onSubmit={(e) => { e.preventDefault(); void search() }}>
+        <label htmlFor="find" className="text-sm text-soft">Search for a food</label>
+        <div className="mt-1 flex gap-2">
+          <input id="find" ref={box} type="search" enterKeyHint="search" className="entry min-w-0 flex-1 rounded-lg px-3 py-2" autoComplete="off" value={q}
+            onChange={(e) => { setQ(e.target.value); turn.current++; setOnline('idle') }} />
+          <button className="btn btn-main shrink-0" disabled={online === 'busy'}>Search</button>
         </div>
+      </form>
+
+      {online !== 'idle' && (
+        <section aria-label="Online results" className="mb-5">
+          <h3 className="border-b border-rule pb-1 font-display font-bold">Online</h3>
+          {online === 'busy' && <p role="status" className="py-3 text-soft">Searching…</p>}
+          {typeof online === 'object' && 'failed' in online && <p role="alert" className="py-3">{online.failed}</p>}
+          {found?.note && <p className="pt-2 text-sm text-soft">{found.note}</p>}
+          {found && !found.foods.length && <p className="py-3 text-soft">Nothing found online. Try fewer words, such as just the brand.</p>}
+          {found?.foods.map((f, i) => <FoodRow key={i} food={f} onClick={() => pick(f)} />)}
+        </section>
       )}
-      <div className="mt-4 grid gap-2">
-        {typeof online === 'object' && 'foods' in online && online.from === 'usda'
-          ? <button className="btn" onClick={() => goOnline('off')}>Search Open Food Facts too</button>
-          : <button className="btn btn-main" disabled={online === 'busy' || !q.trim()} onClick={() => goOnline('both')}>Look up online</button>}
-        <button className="btn" onClick={() => setForm({ ...EMPTY, name: q.trim() })}>Enter the label yourself</button>
-      </div>
+      {local.length > 0 && (
+        <section aria-label="On this phone">
+          <h3 className="border-b border-rule pb-1 font-display font-bold">On this phone</h3>
+          {local.map((h) => <FoodRow key={h.food.id} food={h.food} selected={h.food.id === current} onClick={() => pick(h.food)} />)}
+        </section>
+      )}
+      {online === 'idle' && <p className="mt-4 text-soft">{local.length ? 'Not listed? ' : ''}Press Search to look online, including brands.</p>}
+      <button className="btn mt-4 w-full" onClick={() => setLabel(true)}>Type it in from the label</button>
+      <p className="mt-3 text-sm text-soft">Numbers are per 100 g. You set how much you had next.</p>
     </div>
   )
 }

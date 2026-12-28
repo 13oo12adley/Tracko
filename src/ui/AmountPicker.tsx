@@ -11,9 +11,12 @@ export function AmountPicker({ food, start, onSave, saveLabel }: { food: Macros 
   const serving = food.servingG && food.name ? servingOf(food as Food) : food.servingG
   const units: [string, number][] = [['g', 1], ['oz', OZ], ...(food.portions ?? [])]
   if (serving && !units.some(([, g]) => g === serving)) units.push(['typical serving', serving])
+  // Open in the unit it was written in: "1 × package" shows as 1 package, not 89 g
+  const asWritten = start.label.match(/^([\d.]+) (?:× (.+)|(servings?))$/)
+  const at = asWritten ? units.findIndex(([l, g], i) => i > 1 && (asWritten[2] ? l.replace(/, nfs$/, '') === asWritten[2] : g === serving)) : -1
   const inOz = / oz$/.test(start.label) && !/fl oz$/.test(start.label)
-  const [unit, setUnit] = useState(inOz ? 1 : 0)
-  const [text, setText] = useState(fmt(inOz ? start.grams / OZ : start.grams))
+  const [unit, setUnit] = useState(at > 0 ? at : inOz ? 1 : 0)
+  const [text, setText] = useState(at > 0 ? asWritten![1] : fmt(inOz ? start.grams / OZ : start.grams))
   const n = Number(text.replace(',', '.'))
   const ok = Number.isFinite(n) && n > 0
   const grams = ok ? n * units[unit][1] : 0

@@ -1,13 +1,14 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { addMacros, macrosFor } from '../lib/amount'
+import { addMacros, macrosFor, resolveAmount } from '../lib/amount'
 import { dayTitle, epochDay, mealForNow } from '../lib/dates'
 import { goalFor } from '../lib/db'
-import { getLibrary, markUsed, useLibrary } from '../lib/library'
+import { getLibrary, markUsed, saveFood, useLibrary } from '../lib/library'
 import { addEntries, updateEntry, useBook } from '../lib/logbook'
 import { removeEntries } from '../lib/removed'
+import { parseItem } from '../lib/parse'
 import { useSettings } from '../lib/settings'
-import { MEALS, type LogEntry, type MealType } from '../lib/types'
+import { MEALS, type Food, type LogEntry, type MealType } from '../lib/types'
 import { AmountPicker } from './AmountPicker'
 import { int, niceName } from './bits'
 import { DayHeader } from './DayHeader'
@@ -189,18 +190,35 @@ function DraftLine({ r, target, onClick }: { r: DraftRow; target: MealType; onCl
   )
 }
 
+const MEASURED = ['g', 'kg', 'oz', 'lb', 'mg', 'ml', 'l', 'fl oz', 'cup', 'tablespoon', 'teaspoon', 'pint', 'quart', 'gallon']
+const isAdded = (f: Food) => f.source === 'custom' || f.source === 'branded' || f.source === 'off'
+
 function DraftSheet({ r, onClose, onAmount, onFood }: { r: DraftRow; onClose: () => void; onAmount: (v: { grams: number; label: string }) => void; onFood: () => void }) {
   const [finding, setFinding] = useState(!r.food)
-  const unit = r.item.unit && !['g', 'kg', 'oz', 'lb', 'mg', 'ml', 'l', 'fl oz'].includes(r.item.unit) ? r.item.unit : 'serving'
+  const [picked, setPicked] = useState(false)
+  const unit = r.item.unit && !MEASURED.includes(r.item.unit) ? r.item.unit : 'serving'
+  if (finding || !r.food) {
+    return (
+      <Sheet tall title={`Find “${r.item.phrase}”`} onClose={onClose}>
+        <FoodFinder phrase={r.item.phrase} unit={unit} current={r.food?.id} onPick={() => { onFood(); setPicked(true); setFinding(false) }} />
+      </Sheet>
+    )
+  }
+  const food = r.food
+  const save = (v: { grams: number; label: string }) => {
+    // The first amount set for a food you just added is what "a package" or "a serving" of it means from now on.
+    const measured = r.item.size || (r.item.unit && MEASURED.includes(r.item.unit))
+    if (picked && isAdded(food) && !measured) {
+      const one = v.grams / (r.item.qty ?? 1)
+      void saveFood({ ...food, servingG: one, portions: [[unit, one], ...food.portions.filter(([l]) => l !== unit)] })
+    }
+    onAmount(v)
+  }
   return (
-    <Sheet title={finding ? `What is “${r.item.phrase}”?` : niceName(r.food!.name)} onClose={onClose}>
-      {finding ? <FoodFinder phrase={r.item.phrase} unit={unit} current={r.food?.id} onPick={() => { onFood(); r.food ? setFinding(false) : onClose() }} /> : (
-        <>
-          <p className="mb-3 text-soft">You typed “{r.item.text}”.</p>
-          <AmountPicker key={r.food!.id} food={r.food!} start={r.amount!} onSave={onAmount} saveLabel="Use this amount" />
-          <button className="btn mt-2 w-full" onClick={() => setFinding(true)}>Not the right food</button>
-        </>
-      )}
+    <Sheet title={niceName(food.name)} onClose={onClose}>
+      <p className="mb-3 text-soft">For “{r.item.text}”. How much did you have?</p>
+      <AmountPicker key={food.id} food={food} start={r.amount!} onSave={save} saveLabel="Done" />
+      <button className="btn mt-2 w-full" onClick={() => setFinding(true)}>Choose a different food</button>
     </Sheet>
   )
 }
@@ -208,20 +226,39 @@ function DraftSheet({ r, onClose, onAmount, onFood }: { r: DraftRow; onClose: ()
 function EntrySheet({ e, onClose }: { e: LogEntry; onClose: () => void }) {
   const { index } = useLibrary()
   const [meal, setMeal] = useState(e.mealType)
-  const food = index.get(e.foodId)
+  const [finding, setFinding] = useState(false)
+  const [now, setNow] = useState(e)
+  const food = index.get(now.foodId)
   // Edit from the entry's own numbers, so history does not shift if the food was changed since.
-  const per100 = macrosFor(e, 10000 / Math.max(e.grams, 0.01))
+  const per100 = macrosFor(now, 10000 / Math.max(now.grams, 0.01))
+  const item = parseItem(e.text)
+  if (finding) {
+    return (
+      <Sheet tall title="Choose a different food" onClose={onClose}>
+        <FoodFinder phrase={item.phrase} unit="serving" current={now.foodId} onPick={(f) => {
+          const amount = resolveAmount(f, item)
+          const patch = { foodId: f.id, name: f.name, grams: amount.grams, amountLabel: amount.label, ...macrosFor(f, amount.grams) }
+          updateEntry(e.id, patch)
+          setNow({ ...now, ...patch })
+          setFinding(false)
+        }} />
+      </Sheet>
+    )
+  }
   return (
-    <Sheet title={niceName(e.name)} onClose={onClose}>
+    <Sheet title={niceName(now.name)} onClose={onClose}>
       <p className="mb-3 text-soft">You typed “{e.text}”.</p>
       <label className="mb-2 grid gap-1">Meal
         <select className="field" value={meal} onChange={(x) => { const m = x.target.value as MealType; setMeal(m); updateEntry(e.id, { mealType: m }) }}>
           {MEALS.map((m) => <option key={m} value={m}>{m === 'snack' ? 'Snack' : MEAL_NAME[m]}</option>)}
         </select>
       </label>
-      <AmountPicker food={{ ...per100, portions: food?.portions ?? [], servingG: food?.servingG, name: food?.name, group: food?.group }} start={{ grams: e.grams, label: e.amountLabel }} saveLabel="Save amount"
+      <AmountPicker key={now.foodId} food={{ ...per100, portions: food?.portions ?? [], servingG: food?.servingG, name: food?.name, group: food?.group }} start={{ grams: now.grams, label: now.amountLabel }} saveLabel="Save amount"
         onSave={(v) => { updateEntry(e.id, { grams: v.grams, amountLabel: v.label, ...macrosFor(per100, v.grams) }); onClose() }} />
-      <button className="btn mt-2 w-full text-beet" onClick={() => { removeEntries([e.id]); onClose() }}>Delete from log</button>
+      <div className="mt-2 grid grid-cols-2 gap-2">
+        <button className="btn" onClick={() => setFinding(true)}>Change food</button>
+        <button className="btn text-beet" onClick={() => { removeEntries([e.id]); onClose() }}>Delete</button>
+      </div>
     </Sheet>
   )
 }

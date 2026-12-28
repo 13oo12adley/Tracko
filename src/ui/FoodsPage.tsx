@@ -41,7 +41,7 @@ export function FoodsPage() {
         ))}
       {!hits && groups.every(([, l]) => !l.length) && <p className="mt-4 text-soft">Foods you log and favorite show up here.</p>}
       {food && <FoodSheet key={food.id} food={food} onClose={() => setOpen(null)} />}
-      {adding && <Sheet title="Add a food" onClose={() => setAdding(false)}><FoodFinder phrase={q} unit="serving" onPick={(f) => { setAdding(false); setOpen(f.id) }} /></Sheet>}
+      {adding && <Sheet tall title="Add a food" onClose={() => setAdding(false)}><FoodFinder phrase={q} unit="serving" onPick={(f) => { setAdding(false); setOpen(f.id) }} /></Sheet>}
     </>
   )
 }

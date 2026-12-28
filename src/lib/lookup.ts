@@ -1,7 +1,8 @@
+import { tokenize } from './text'
 import type { Food } from './types'
 
 export type NewFood = Omit<Food, 'id'>
-export interface LookupResult { foods: NewFood[]; from: 'usda' | 'off'; note?: string }
+export interface LookupResult { foods: NewFood[]; note?: string }
 
 const r1 = (n: unknown) => Math.round((Number(n) || 0) * 10) / 10
 const title = (s: string) => (/[a-z]/.test(s) ? s : s.toLowerCase().replace(/(^|[\s(/-])([a-z])/g, (_, a, b) => a + b.toUpperCase()))
@@ -49,14 +50,17 @@ export function fromOff(p: any): NewFood | null {
   const brand = tidy(String(p.brands ?? '').split(',')[0])
   const name = tidy(p.product_name)
   const g = Number(p.serving_quantity) || 0
+  const drink = /ml|\bl\b/i.test(p.product_quantity_unit ?? p.serving_quantity_unit ?? '')
+  const whole = Number(p.product_quantity) || 0
   const portions = g ? household(p.serving_size, g) : []
   if (Number(p.product_quantity) > 0) portions.push(['package', Number(p.product_quantity)])
   return {
-    ...base, source: 'off', group: /ml|\bl\b/i.test(p.product_quantity_unit ?? p.serving_quantity_unit ?? '') ? 'b' : 'o',
+    ...base, source: 'off', group: drink ? 'b' : 'o',
     name: brand && !name.toLowerCase().includes(brand.toLowerCase()) ? `${name} (${brand})` : name,
     kcal: energy(Number(kcal), Number(n.proteins_100g) || 0, Number(n.carbohydrates_100g) || 0, Number(n.fat_100g) || 0), protein: r1(n.proteins_100g), carbs: r1(n.carbohydrates_100g), fat: r1(n.fat_100g),
     fiber: r1(n.fiber_100g), sugar: r1(n.sugars_100g), sodium: Math.round((Number(n.sodium_100g) || 0) * 1000),
-    portions, servingG: r1(g || 100),
+    // With no serving on the label, one can or bottle is one drink
+    portions, servingG: r1(g || (drink && whole >= 100 && whole <= 750 ? whole : 100)),
   }
 }
 const usable = (list: (NewFood | null)[]) => {
@@ -85,15 +89,28 @@ export async function searchOff(query: string): Promise<NewFood[]> {
   return usable(((await getJson(`https://world.openfoodfacts.org/cgi/search.pl?${q}`)).products ?? []).map(fromOff))
 }
 
-/** USDA first, Open Food Facts when USDA has nothing or cannot be reached. */
+/** Ask both databases at once and put the closest names first. Either one alone is enough. */
 export async function lookup(query: string, key: string): Promise<LookupResult> {
+  const [usda, off] = await Promise.allSettled([searchUsda(query, key), searchOff(query)])
+  if (usda.status === 'rejected' && off.status === 'rejected') throw usda.reason
   let note: string | undefined
-  try {
-    const foods = await searchUsda(query, key)
-    if (foods.length) return { foods, from: 'usda' }
-  } catch (e) {
-    const status = (e as { status?: number }).status
-    note = status === 429 ? 'USDA’s hourly limit is used up. A free key in Settings raises it.' : status === 403 ? 'USDA rejected the key. Check it in Settings.' : 'USDA could not be reached.'
+  if (usda.status === 'rejected') {
+    const status = (usda.reason as { status?: number }).status
+    if (status === 429) note = 'USDA’s hourly limit is used up, so some foods may be missing. A free key in Settings raises it.'
+    if (status === 403) note = 'USDA rejected the key in Settings, so some foods may be missing.'
   }
-  return { foods: await searchOff(query), from: 'off', note }
+  const want = tokenize(query)
+  const fit = (f: NewFood) => {
+    const has = tokenize(f.name)
+    return want.filter((t) => has.includes(t)).length / Math.max(1, want.length) - 0.02 * Math.min(10, has.length)
+  }
+  const all = [...(usda.status === 'fulfilled' ? usda.value : []), ...(off.status === 'fulfilled' ? off.value : [])]
+  const seen = new Set<string>()
+  const foods = all
+    .map((f) => ({ f, s: fit(f) }))
+    .sort((a, b) => b.s - a.s)
+    .filter(({ f }) => { const k = `${tokenize(f.name).sort().join(' ')}|${Math.round(f.kcal / 5)}`; return !seen.has(k) && !!seen.add(k) })
+    .slice(0, 15)
+    .map(({ f }) => f)
+  return { foods, note }
 }

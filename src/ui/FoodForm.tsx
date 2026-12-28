@@ -30,7 +30,7 @@ export function FoodForm({ start, unit, onSave }: { start: NewFood | Food; unit:
   }
   return (
     <form onSubmit={(e) => { e.preventDefault(); if (ok) save() }} className="grid gap-3">
-      <label className="grid gap-1">Name<input className="field" value={name} onChange={(e) => setName(e.target.value)} /></label>
+      <label className="grid gap-1">Food name<input className="field" value={name} onChange={(e) => setName(e.target.value)} /></label>
       <label className="grid gap-1">
         Weight of 1 {unit}, in grams
         <input className="field tabular-nums" inputMode="decimal" value={weight} onChange={(e) => reweigh(e.target.value)} />

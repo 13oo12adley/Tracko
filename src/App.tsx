@@ -63,7 +63,7 @@ export function App() {
         {tab === 'foods' && <FoodsPage />}
         {tab === 'settings' && <SettingsPage />}
       </main>
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-10 border-t border-rule bg-skin pb-[env(safe-area-inset-bottom)]">
+      <nav aria-label="Main" className="tabs fixed inset-x-0 bottom-0 z-10 border-t border-rule bg-skin pb-[env(safe-area-inset-bottom)]">
         <div className="mx-auto flex max-w-[34rem]">
           {TABS.map(([id, name]) => (
             <button key={id} aria-current={tab === id ? 'page' : undefined} onClick={() => { setTab(id); scrollTo(0, 0) }}
