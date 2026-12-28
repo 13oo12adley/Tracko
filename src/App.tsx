@@ -3,6 +3,7 @@ import { useRegisterSW } from 'virtual:pwa-register/react'
 import { startLibrary, useLibrary } from './lib/library'
 import { useSettings } from './lib/settings'
 import { FoodsPage } from './ui/FoodsPage'
+import { InstallCard } from './ui/InstallCard'
 import { LogPage } from './ui/LogPage'
 import { SettingsPage } from './ui/SettingsPage'
 
@@ -22,12 +23,6 @@ export class Guard extends Component<{ children: ReactNode }, { down: boolean }>
   static getDerivedStateFromError() { return { down: true } }
   render() { return this.state.down ? <StorageDown /> : this.props.children }
 }
-
-const isPhone = /iPhone|iPad|iPod|Android/.test(navigator.userAgent)
-const isApple = /iPhone|iPad|iPod/.test(navigator.userAgent)
-const installed = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
-/** Links opened inside another app use a throwaway browser whose data can disappear. */
-const inOtherApp = isApple ? !/Safari\//.test(navigator.userAgent) : /; wv\)/.test(navigator.userAgent)
 
 const TABS = [['log', 'Log'], ['foods', 'Foods'], ['settings', 'Settings']] as const
 
@@ -50,12 +45,7 @@ export function App() {
             <button className="btn btn-main shrink-0" onClick={() => updateServiceWorker(true)}>Update</button>
           </p>
         )}
-        {isPhone && !installed && (
-          <p className="mb-3 rounded-lg bg-lift px-3 py-2">
-            {inOtherApp ? `You are inside another app’s browser, where your log may not be kept. Open this page in ${isApple ? 'Safari' : 'Chrome'} instead.`
-              : `This is a browser tab. Add Tracko to your Home Screen before you log${isApple ? ', because the Home Screen app keeps its own log and starts empty' : ''}. Settings shows how.`}
-          </p>
-        )}
+        {tab !== 'foods' && <InstallCard />}
         {!!restored && <p role="status" className="mb-3 rounded-lg bg-lift px-3 py-2">Your log was missing, so Tracko restored {restored} {restored === 1 ? 'entry' : 'entries'} from its safety copy.</p>}
         {status === 'installing' && <p role="status" className="mb-3 rounded-lg bg-lift px-3 py-2">Setting up the food list. This happens once.</p>}
         {status === 'error' && (

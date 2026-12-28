@@ -2,8 +2,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { addMacros, macrosFor } from '../lib/amount'
 import { dayTitle, epochDay, mealForNow } from '../lib/dates'
-import { db, goalFor } from '../lib/db'
+import { goalFor } from '../lib/db'
 import { getLibrary, markUsed, useLibrary } from '../lib/library'
+import { addEntries, updateEntry, useBook } from '../lib/logbook'
 import { removeEntries } from '../lib/removed'
 import { useSettings } from '../lib/settings'
 import { MEALS, type LogEntry, type MealType } from '../lib/types'
@@ -27,10 +28,10 @@ export function LogPage() {
   const [editing, setEditing] = useState<string | null>(null)
   const [entry, setEntry] = useState<LogEntry | null>(null)
   const [undo, setUndo] = useState<{ ids: number[]; text: string; left?: string; note: string } | null>(null)
-  const busy = useRef(false)
 
-  const entries = useLiveQuery(() => db.logEntries.where('dateEpochDay').equals(day).sortBy('loggedAt'), [day])
-  const latest = useLiveQuery(() => db.logEntries.orderBy('dateEpochDay').last())
+  const { entries: all, stuck } = useBook()
+  const entries = useMemo(() => all?.filter((e) => e.dateEpochDay === day), [all, day])
+  const latest = useMemo(() => all?.reduce<LogEntry | undefined>((a, e) => (!a || e.dateEpochDay > a.dateEpochDay ? e : a), undefined), [all])
   const goal = useLiveQuery(() => goalFor(day), [day])
   const eaten = useMemo(() => addMacros(entries ?? []), [entries])
 
@@ -58,40 +59,33 @@ export function LogPage() {
     return () => clearTimeout(t)
   }, [undo])
 
-  async function log() {
-    if (busy.current) return
-    busy.current = true
-    try {
-      // Read the text as it is now, in case the list on screen is a keystroke behind.
-      const all = readDraft(text, getLibrary().index, weighed === 'raw', over)
-      const good = all.filter((r) => r.food), rest = all.filter((r) => !r.food)
-      if (!good.length) return
-      const now = Date.now()
-      // Clear first: anything typed while the save runs must not be wiped by it.
-      const left = rest.map((r) => r.item.text).join('\n')
-      setText(left)
-      setOver({})
-      const ids = await db.logEntries.bulkAdd(good.map((r, i) => ({
-        dateEpochDay: day, mealType: r.item.meal ?? target, foodId: r.food!.id, name: r.food!.name, text: r.item.text,
-        grams: r.amount!.grams, amountLabel: r.amount!.label, loggedAt: now + i, ...r.macros!,
-      })) as LogEntry[], { allKeys: true })
-      await markUsed(good.map((r) => r.food!.id), now)
-      setUndo({ ids: ids as number[], text, left, note: `Logged ${good.length} ${good.length === 1 ? 'item' : 'items'}` })
-      if (!rest.length) (document.activeElement as HTMLElement)?.blur()
-    } catch {
-      setText((now) => (now.trim() ? `${text}\n${now}` : text))
-      setUndo({ ids: [], text: '', note: 'Not saved. The phone may be out of space.' })
-    } finally { busy.current = false }
+  function log() {
+    // Read the text as it is now, in case the list on screen is a keystroke behind.
+    const rows = readDraft(text, getLibrary().index, weighed === 'raw', over)
+    const good = rows.filter((r) => r.food), rest = rows.filter((r) => !r.food)
+    if (!good.length) return
+    const now = Date.now()
+    // Saved before this returns, so clearing the box can never lose a meal.
+    const ids = addEntries(good.map((r, i) => ({
+      dateEpochDay: day, mealType: r.item.meal ?? target, foodId: r.food!.id, name: r.food!.name, text: r.item.text,
+      grams: r.amount!.grams, amountLabel: r.amount!.label, loggedAt: now + i, ...r.macros!,
+    })))
+    const left = rest.map((r) => r.item.text).join('\n')
+    setText(left)
+    setOver({})
+    setUndo({ ids, text, left, note: `Logged ${good.length} ${good.length === 1 ? 'item' : 'items'}` })
+    if (!rest.length) (document.activeElement as HTMLElement)?.blur()
+    markUsed(good.map((r) => r.food!.id), now).catch(() => {}) // only affects the Recent list
   }
-  async function takeBack() {
-    await removeEntries(undo!.ids)
+  function takeBack() {
+    removeEntries(undo!.ids)
     setText((now) => (now.trim() && now !== undo!.text && now !== undo!.left ? `${undo!.text}\n${now}` : undo!.text))
     setUndo(null)
   }
-  async function copyToToday(list: LogEntry[]) {
+  function copyToToday(list: LogEntry[]) {
     const now = Date.now()
-    const ids = await db.logEntries.bulkAdd(list.map(({ id: _id, ...e }, i) => ({ ...e, dateEpochDay: epochDay(), loggedAt: now + i })) as LogEntry[], { allKeys: true })
-    setUndo({ ids: ids as number[], text, note: 'Copied to today' })
+    const ids = addEntries(list.map(({ id: _id, ...e }, i) => ({ ...e, dateEpochDay: epochDay(), loggedAt: now + i })))
+    setUndo({ ids, text, note: 'Copied to today' })
     setDay(epochDay())
   }
 
@@ -100,6 +94,11 @@ export function LogPage() {
     <>
       <DayHeader loaded={!!entries} day={day} setDay={setDay} eaten={eaten} pending={composing ? pending : addMacros([])} goal={goal} />
 
+      {stuck && (
+        <p role="status" className="mt-4 rounded-lg bg-lift px-3 py-2">
+          Your phone’s storage is not responding, so Tracko is keeping your entries in its second copy. You can keep logging. Older entries may be missing until it recovers. If Tracko is also open in a Chrome or Safari tab, close that tab, then restart the app.
+        </p>
+      )}
       <section aria-label="Add food" className="mt-5 scroll-mt-3 rounded-xl bg-flesh p-3">
         <textarea rows={Math.min(7, Math.max(2, text.split('\n').length, Math.ceil(text.length / 38)))} value={text} onChange={(e) => setText(e.target.value)}
           aria-label="What did you eat?" placeholder="2 eggs, toast with butter, 8 oz milk" autoCapitalize="sentences"
@@ -214,13 +213,13 @@ function EntrySheet({ e, onClose }: { e: LogEntry; onClose: () => void }) {
     <Sheet title={niceName(e.name)} onClose={onClose}>
       <p className="mb-3 text-soft">You typed “{e.text}”.</p>
       <label className="mb-2 grid gap-1">Meal
-        <select className="field" value={meal} onChange={(x) => { const m = x.target.value as MealType; setMeal(m); db.logEntries.update(e.id, { mealType: m }) }}>
+        <select className="field" value={meal} onChange={(x) => { const m = x.target.value as MealType; setMeal(m); updateEntry(e.id, { mealType: m }) }}>
           {MEALS.map((m) => <option key={m} value={m}>{m === 'snack' ? 'Snack' : MEAL_NAME[m]}</option>)}
         </select>
       </label>
       <AmountPicker food={{ ...per100, portions: food?.portions, servingG: food?.servingG }} start={{ grams: e.grams, label: e.amountLabel }} saveLabel="Save amount"
-        onSave={async (v) => { await db.logEntries.update(e.id, { grams: v.grams, amountLabel: v.label, ...macrosFor(per100, v.grams) }); onClose() }} />
-      <button className="btn mt-2 w-full text-beet" onClick={async () => { await removeEntries([e.id]); onClose() }}>Delete from log</button>
+        onSave={(v) => { updateEntry(e.id, { grams: v.grams, amountLabel: v.label, ...macrosFor(per100, v.grams) }); onClose() }} />
+      <button className="btn mt-2 w-full text-beet" onClick={() => { removeEntries([e.id]); onClose() }}>Delete from log</button>
     </Sheet>
   )
 }

@@ -2,6 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState, type ReactNode } from 'react'
 import { makeBackup, restoreBackup } from '../lib/backup'
 import { db, goalFor } from '../lib/db'
+import { useBook } from '../lib/logbook'
 import { listRemoved, putBack } from '../lib/removed'
 import { setSettings, useSettings } from '../lib/settings'
 import { dayTitle, epochDay } from '../lib/dates'
@@ -56,8 +57,7 @@ export function SettingsPage() {
   const [removed, setRemoved] = useState(listRemoved)
   const [key, setKey] = useState(s.fdcKey)
   useEffect(() => { navigator.storage?.persisted?.().then(setKept).catch(() => {}) }, [])
-  const count = useLiveQuery(() => db.logEntries.count())
-  const installed = matchMedia('(display-mode: standalone)').matches || (navigator as { standalone?: boolean }).standalone === true
+  const count = useBook().entries?.length
   const iphone = /iPhone|iPad|iPod/.test(navigator.userAgent)
 
   async function backup() {
@@ -81,11 +81,6 @@ export function SettingsPage() {
   return (
     <>
       <h1 className="font-display text-2xl font-bold">Settings</h1>
-      {!installed && (
-        <Section title="Put it on your Home Screen">
-          <p>{iphone ? 'In Safari, tap Share, then Add to Home Screen. Do this before you start logging, because the Home Screen app keeps its own separate data.' : 'In Chrome, open the menu and choose Add to Home screen or Install app.'}</p>
-        </Section>
-      )}
       <Section title="Daily goal"><Goals /></Section>
       <Section title="When I weigh meat, rice or pasta">
         <Choice name="Weighed" value={s.weighed} options={[['cooked', 'It is cooked'], ['raw', 'It is raw']]} onChange={(weighed) => setSettings({ weighed })} />
@@ -113,7 +108,7 @@ export function SettingsPage() {
           <ul>{removed.map((r) => (
             <li key={`${r.at}-${r.entry.id}`} className="flex items-center justify-between gap-3 border-b border-rule py-2 last:border-0">
               <span className="min-w-0 leading-snug">{niceName(r.entry.name)}<span className="block text-sm text-soft">{dayTitle(r.entry.dateEpochDay)}, {r.entry.amountLabel}, {int(r.entry.kcal)} kcal</span></span>
-              <button className="btn shrink-0" onClick={async () => { await putBack(r); setRemoved(listRemoved()) }}>Put back</button>
+              <button className="btn shrink-0" onClick={() => { putBack(r); setRemoved(listRemoved()) }}>Put back</button>
             </li>
           ))}</ul>
         </Section>

@@ -1,7 +1,7 @@
-import { useLiveQuery } from 'dexie-react-hooks'
+import { useMemo } from 'react'
 import { addMacros } from '../lib/amount'
 import { dayNumber, dayTitle, epochDay, longDate, weekdayLetter } from '../lib/dates'
-import { db } from '../lib/db'
+import { useBook } from '../lib/logbook'
 import type { DailyGoal, Macros } from '../lib/types'
 import { int, MACROS } from './bits'
 
@@ -29,12 +29,13 @@ export function DayHeader({ day, setDay, eaten, pending, goal, loaded }: { loade
   const today = epochDay()
   const end = day > today ? day : today - Math.floor((today - day) / 7) * 7
   const start = end - 6
-  const week = useLiveQuery(async () => {
+  const { entries: all } = useBook()
+  const week = useMemo(() => {
     const out = new Map<number, number>()
-    await db.logEntries.where('dateEpochDay').between(start, end, true, true).each((e) => out.set(e.dateEpochDay, (out.get(e.dateEpochDay) ?? 0) + e.kcal))
+    for (const e of all ?? []) if (e.dateEpochDay >= start && e.dateEpochDay <= end) out.set(e.dateEpochDay, (out.get(e.dateEpochDay) ?? 0) + e.kcal)
     return out
-  }, [start, end])
-  const top = Math.max(goal?.kcal ?? 0, 1, ...(week?.values() ?? []))
+  }, [start, end, all])
+  const top = Math.max(goal?.kcal ?? 0, 1, ...week.values())
   const sum = addMacros([eaten, pending])
   const left = goal ? goal.kcal - sum.kcal : 0
   const title = dayTitle(day, today)
@@ -48,7 +49,7 @@ export function DayHeader({ day, setDay, eaten, pending, goal, loaded }: { loade
       <div className="mt-2 flex items-stretch">
         <button aria-label="Week before" className="-ml-3 w-9 text-2xl text-soft" onClick={() => setDay(day - 7)}>‹</button>
         {Array.from({ length: 7 }, (_, i) => start + i).map((d) => {
-          const k = week?.get(d) ?? 0
+          const k = week.get(d) ?? 0
           return (
             <button key={d} onClick={() => setDay(d)} aria-current={d === day ? 'date' : undefined} aria-label={`${longDate(d)}, ${int(k)} calories`}
               className={`flex flex-1 flex-col items-center rounded-md pb-1 pt-1.5 text-sm ${d === day ? 'bg-flesh font-bold' : 'text-soft'}`}>

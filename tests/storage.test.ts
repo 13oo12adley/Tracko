@@ -48,23 +48,26 @@ it('moves a backup to another phone, where food ids differ, without doubling it'
   await expect(restoreBackup({ hello: 1 })).rejects.toThrow(/not a Tracko backup/)
 }, 60000)
 
-it('restores the log from the safety copy when the database comes back empty, and never blanks the copy first', async () => {
+it('restores the log from the safety copy, once, when the database comes back empty', async () => {
   const store = new Map<string, string>()
   vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) })
+  vi.stubGlobal('addEventListener', () => {})
   await db.logEntries.clear()
   const f = (await cola())!
   const { epochDay } = await import('../src/lib/dates')
-  await db.logEntries.add({ dateEpochDay: epochDay(), mealType: 'lunch', foodId: f.id, name: f.name, text: 'coke', grams: 372, amountLabel: '1 can', loggedAt: 9, kcal: 156, protein: 0, carbs: 38, fat: 0 } as never)
-  const first = await import('../src/lib/safety')
-  expect(await first.startSafetyCopy()).toBe(0)
+  const book = await import('../src/lib/logbook'), safety = await import('../src/lib/safety')
+  book.startLogbook()
+  expect(await safety.startSafetyCopy()).toBe(0)
+  const [id] = book.addEntries([{ dateEpochDay: epochDay(), mealType: 'lunch', foodId: f.id, name: f.name, text: 'coke', grams: 372, amountLabel: '1 can', loggedAt: 9, kcal: 156, protein: 0, carbs: 38, fat: 0 }])
+  // On file before anything asynchronous has run
+  expect(store.get('tracko.journal')).toContain('"text":"coke"')
+  expect(book.getBook().entries!.map((e) => e.id)).toEqual([id])
+  await vi.waitFor(() => expect(store.get('tracko.journal')).toBe('{}'))
+  expect((await db.logEntries.get(id))!.text).toBe('coke')
   await vi.waitFor(() => expect(store.get('tracko.safety')).toContain('"text":"coke"'))
-  const copy = store.get('tracko.safety')!
-  await db.logEntries.clear() // the database is lost; the app starts again
-  store.set('tracko.safety', copy)
-  vi.resetModules()
-  const { db: db2 } = await import('../src/lib/db')
-  const again = await import('../src/lib/safety')
-  store.set('tracko.safety', copy)
-  expect(await again.startSafetyCopy()).toBe(1)
-  expect(await db2.logEntries.count()).toBe(1)
+  const copy = JSON.parse(store.get('tracko.safety')!)
+  await db.logEntries.clear()
+  expect((await restoreBackup(copy)).entries).toBe(1)
+  expect((await restoreBackup(copy)).entries).toBe(0)
+  expect((await db.logEntries.toArray()).map((e) => e.id)).toEqual([id])
 }, 60000)

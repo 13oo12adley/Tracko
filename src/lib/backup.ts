@@ -1,4 +1,5 @@
 import { db } from './db'
+import { allEntries, newId } from './logbook'
 import { reloadLibrary } from './library'
 import type { DailyGoal, Food, FoodAlias, LogEntry } from './types'
 
@@ -15,7 +16,7 @@ const isSeed = (f: Food) => f.source === 'foundation' || f.source === 'sr' || f.
 
 export async function makeBackup(): Promise<Backup> {
   const [entries, goals, aliases, allFoods] = await Promise.all([
-    db.logEntries.toArray(), db.dailyGoals.toArray(), db.foodAliases.filter((a) => a.origin === 'user').toArray(), db.foods.toArray(),
+    allEntries(), db.dailyGoals.toArray(), db.foodAliases.filter((a) => a.origin === 'user').toArray(), db.foods.toArray(),
   ])
   const needed = new Set([...entries.map((e) => e.foodId), ...aliases.map((a) => a.foodId)])
   return {
@@ -46,9 +47,13 @@ export async function restoreBackup(raw: unknown): Promise<{ entries: number; fo
       }
     }
     const mark = (e: LogEntry) => `${e.dateEpochDay}|${e.loggedAt}|${e.name}|${e.grams}`
-    const seen = new Set((await db.logEntries.toArray()).map(mark))
-    const add = b.entries.filter((e) => !seen.has(mark(e))).map(({ id: _id, ...e }) => ({ ...e, foodId: idMap.get(e.foodId) ?? 0 }))
-    await db.logEntries.bulkAdd(add as LogEntry[])
+    const now = await db.logEntries.toArray()
+    const seen = new Set(now.map(mark))
+    const ids = new Set(now.map((e) => e.id))
+    // Old entries had small numbers that repeat between phones; those get a new id.
+    const made = (id: number) => id > 1e12
+    const add = b.entries.filter((e) => !seen.has(mark(e)) && !(made(e.id) && ids.has(e.id))).map((e) => ({ ...e, id: made(e.id) ? e.id : newId(), foodId: idMap.get(e.foodId) ?? 0 }))
+    await db.logEntries.bulkPut(add)
     await db.dailyGoals.bulkPut(b.goals)
     await db.foodAliases.bulkPut(b.aliases.flatMap((a) => (idMap.has(a.foodId) ? [{ ...a, foodId: idMap.get(a.foodId)! }] : [])))
     return { entries: add.length, foods }

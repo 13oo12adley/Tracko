@@ -10,7 +10,8 @@ class TrackoDB extends Dexie {
   dailyGoals!: Table<DailyGoal, number>
   meta!: Table<Meta, string>
   constructor() {
-    super('tracko')
+    // Without this Dexie shows writes before they are committed, which can make a stuck save look finished.
+    super('tracko', { cache: 'disabled' })
     // isFavorite is 0 or 1 because IndexedDB cannot index booleans.
     this.version(1).stores({
       foods: '++id, fdcId, name, source, isFavorite, lastUsedAt',
