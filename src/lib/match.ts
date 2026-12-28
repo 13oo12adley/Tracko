@@ -116,6 +116,16 @@ export class FoodIndex {
     return hits.slice(0, opts.limit ?? 20)
   }
 
+  /** Foods to offer while typing: everyday names first ("coke" is "Soft drink, cola"), then matching food names. */
+  suggest(query: string, limit: number): Food[] {
+    const key = tokenize(query).join(' ')
+    if (!key) return []
+    const named = [...this.aliases.values()].filter((a) => a.alias === key || (key.length >= 3 && a.alias.startsWith(key)))
+      .sort((a, b) => a.alias.length - b.alias.length).slice(0, 4).map((a) => this.get(a.foodId))
+    const found = this.search(query, { limit, prefix: true }).filter((h) => h.coverage > 0.5).map((h) => h.food)
+    return [...new Set([...named, ...found])].filter((f): f is Food => !!f).slice(0, limit)
+  }
+
   /** Best single food for a phrase. `weighed` with `rawByDefault` picks the raw entry when one is on file. */
   resolve(phrase: string, opts: { rawByDefault?: boolean; weighed?: boolean; loose?: boolean } = {}): Match {
     const first = this.resolveExact(phrase, opts)

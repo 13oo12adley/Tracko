@@ -47,7 +47,7 @@ export function fromOff(p: any): NewFood | null {
   const n = p.nutriments ?? {}
   const kcal = n['energy-kcal_100g'] ?? (n['energy_100g'] !== undefined ? n['energy_100g'] / 4.184 : undefined)
   if (!p.product_name || kcal === undefined) return null
-  const brand = tidy(String(p.brands ?? '').split(',')[0])
+  const brand = tidy(String(Array.isArray(p.brands) ? p.brands[0] ?? '' : p.brands ?? '').split(',')[0].replace(/^[a-z]{2}:/, ''))
   const name = tidy(p.product_name)
   const g = Number(p.serving_quantity) || 0
   const drink = /ml|\bl\b/i.test(p.product_quantity_unit ?? p.serving_quantity_unit ?? '')
@@ -83,10 +83,17 @@ export async function searchUsda(query: string, key: string): Promise<NewFood[]>
 }
 export async function searchOff(query: string): Promise<NewFood[]> {
   const q = new URLSearchParams({
-    search_terms: query, search_simple: '1', action: 'process', json: '1', page_size: '20',
+    q: query.replace(/[^\p{L}\p{N}.%' ]+/gu, ' ').trim(), page_size: '20', // the service reads : ( ) and the like as commands
     fields: 'code,product_name,brands,nutriments,serving_quantity,serving_quantity_unit,serving_size,product_quantity,product_quantity_unit',
   })
-  return usable(((await getJson(`https://world.openfoodfacts.org/cgi/search.pl?${q}`)).products ?? []).map(fromOff))
+  return usable(((await getJson(`https://search.openfoodfacts.org/search?${q}`)).hits ?? []).map(fromOff))
+}
+
+/** Why a search failed, in words for the screen. */
+export function whyFailed(e: unknown): string {
+  if (!navigator.onLine) return 'You are offline. Connect and search again.'
+  if ((e as { status?: number })?.status === 429) return 'You have used up the free USDA searches for now, and Open Food Facts is not answering. A free key in Settings gives you far more searches.'
+  return 'The food databases are not answering. Try again in a minute, or type it in from the label.'
 }
 
 /** Ask both databases at once and put the closest names first. Either one alone is enough. */
@@ -96,7 +103,7 @@ export async function lookup(query: string, key: string): Promise<LookupResult> 
   let note: string | undefined
   if (usda.status === 'rejected') {
     const status = (usda.reason as { status?: number }).status
-    if (status === 429) note = 'USDA’s hourly limit is used up, so some foods may be missing. A free key in Settings raises it.'
+    if (status === 429) note = 'USDA’s free searches are used up for now, so some foods may be missing. A free key in Settings raises it.'
     if (status === 403) note = 'USDA rejected the key in Settings, so some foods may be missing.'
   }
   const want = tokenize(query)

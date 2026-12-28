@@ -89,7 +89,7 @@ export function SettingsPage() {
         <p className="text-sm text-soft">Used when you do not say. Typing “raw” or “cooked” always wins. Raw applies to common staples.</p>
       </Section>
       <Section title="Online lookup">
-        <p>Branded foods are looked up once, only when you ask, and then kept on this phone. It works without a key for about 30 searches an hour. A free key from <a className="font-semibold underline underline-offset-2" href="https://fdc.nal.usda.gov/api-key-signup" target="_blank" rel="noreferrer">USDA</a> raises that to 1,000.</p>
+        <p>Branded foods are looked up once, only when you ask, and then kept on this phone. It works without a key for about 30 searches an hour, 50 a day. A free key from <a className="font-semibold underline underline-offset-2" href="https://fdc.nal.usda.gov/api-key-signup" target="_blank" rel="noreferrer">USDA</a> raises that to 1,000 an hour.</p>
         <label className="grid gap-1">USDA key (optional)
           <input className="field" autoComplete="off" autoCapitalize="off" spellCheck={false} value={key} onChange={(e) => { setKey(e.target.value); setSettings({ fdcKey: e.target.value.trim() }) }} />
         </label>

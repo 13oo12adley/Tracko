@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { rememberName, saveFood, useLibrary } from '../lib/library'
-import { lookup, type LookupResult, type NewFood } from '../lib/lookup'
+import { lookup, whyFailed, type LookupResult, type NewFood } from '../lib/lookup'
 import { getSettings } from '../lib/settings'
 import type { Food } from '../lib/types'
 import { FoodRow } from './bits'
@@ -15,7 +15,7 @@ export function FoodFinder({ phrase, unit, current, onPick }: { phrase: string; 
   const [q, setQ] = useState(phrase)
   const [online, setOnline] = useState<Online>('idle')
   const [label, setLabel] = useState(false)
-  const local = useMemo(() => index.search(q, { limit: 8, prefix: true }).filter((h) => h.coverage > 0.5), [index, q])
+  const local = useMemo(() => index.suggest(q, 8), [index, q])
   const box = useRef<HTMLInputElement>(null)
   const turn = useRef(0)
 
@@ -28,8 +28,8 @@ export function FoodFinder({ phrase, unit, current, onPick }: { phrase: string; 
     try {
       const r = await lookup(query, getSettings().fdcKey)
       if (mine === turn.current) setOnline(r)
-    } catch {
-      if (mine === turn.current) setOnline({ failed: navigator.onLine ? 'The food databases are not answering. Try again in a minute.' : 'You are offline. Connect and search again.' })
+    } catch (e) {
+      if (mine === turn.current) setOnline({ failed: whyFailed(e) })
     }
   }
   // Nothing here matches what was typed, so go straight to looking online.
@@ -74,7 +74,7 @@ export function FoodFinder({ phrase, unit, current, onPick }: { phrase: string; 
       {local.length > 0 && (
         <section aria-label="On this phone">
           <h3 className="border-b border-rule pb-1 font-display font-bold">On this phone</h3>
-          {local.map((h) => <FoodRow key={h.food.id} food={h.food} selected={h.food.id === current} onClick={() => pick(h.food)} />)}
+          {local.map((f) => <FoodRow key={f.id} food={f} selected={f.id === current} onClick={() => pick(f)} />)}
         </section>
       )}
       {online === 'idle' && <p className="mt-4 text-soft">{local.length ? 'Not listed? ' : ''}Press Search to look online, including brands.</p>}

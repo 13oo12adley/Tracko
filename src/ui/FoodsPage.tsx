@@ -13,7 +13,7 @@ export function FoodsPage() {
   const [q, setQ] = useState('')
   const [open, setOpen] = useState<number | null>(null)
   const [adding, setAdding] = useState(false)
-  const hits = useMemo(() => (q.trim() ? lib.index.search(q, { limit: 40, prefix: true }).map((h) => h.food) : null), [lib, q])
+  const hits = useMemo(() => (q.trim() ? lib.index.suggest(q, 40) : null), [lib, q])
   const groups = useMemo(() => {
     const all = lib.index.all()
     const byName = (a: Food, b: Food) => a.name.localeCompare(b.name)

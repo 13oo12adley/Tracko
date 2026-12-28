@@ -79,3 +79,15 @@ describe('online results', () => {
     expect(fromOff({ product_name: 'No numbers', nutriments: {} })).toBeNull()
   })
 })
+
+describe('finding a food by its everyday name', () => {
+  const index = makeIndex()
+  it.each([['coke', /^Soft drink, cola$/], ['cok', /^Soft drink, cola/], ['diet coke', /cola, diet/], ['guinness 0.0', /Guinness 0\.0/i]])('%s', (q, name) => {
+    expect(index.suggest(q, 8)[0].name).toMatch(name)
+  })
+  it('offers nothing for an empty box', () => expect(index.suggest(' ', 8)).toEqual([]))
+  it('reads a product from the Open Food Facts search service', () => {
+    expect(fromOff({ product_name: 'Zero Sugar', brands: ['xx:Coca-Cola'], serving_quantity: 330, serving_quantity_unit: 'ml', serving_size: '330ml', nutriments: { 'energy-kcal_100g': 0.3 } }))
+      .toMatchObject({ name: 'Zero Sugar (Coca-Cola)', servingG: 330, group: 'b' })
+  })
+})
