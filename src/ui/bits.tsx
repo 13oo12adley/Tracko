@@ -17,7 +17,7 @@ export function MacroLine({ m, className = '' }: { m: Macros; className?: string
   )
 }
 export const SOURCE: Record<Food['source'], string> = {
-  foundation: 'USDA', sr: 'USDA', fndds: 'USDA', branded: 'USDA branded', off: 'Open Food Facts', custom: 'Yours',
+  foundation: 'USDA', sr: 'USDA', fndds: 'USDA', branded: 'USDA branded', off: 'Open Food Facts', label: 'Product label', custom: 'Yours',
 }
 /** USDA's catalog shorthand, put into words. Display only. */
 export const niceName = (n: string) =>

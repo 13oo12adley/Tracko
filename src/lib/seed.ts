@@ -1,9 +1,9 @@
 import { aliasKey } from './text'
 import type { Food, FoodAlias, FoodGroup, FoodSource } from './types'
 
-type Row = [fdcId: number, src: 0 | 1 | 2, name: string, group: FoodGroup, n: number[], servingG: number, portions: [string, number][]]
+type Row = [fdcId: number, src: 0 | 1 | 2 | 3, name: string, group: FoodGroup, n: number[], servingG: number, portions: [string, number][]]
 export interface SeedFile { version: number; foods: Row[]; aliases: [string, number, number][] }
-const SRC: FoodSource[] = ['foundation', 'sr', 'fndds']
+const SRC: FoodSource[] = ['foundation', 'sr', 'fndds', 'label']
 
 export const seedFood = ([fdcId, src, name, group, n, servingG, portions]: Row): Omit<Food, 'id'> => ({
   fdcId, name, source: SRC[src], group,

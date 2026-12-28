@@ -13,7 +13,7 @@ Raise SEED_VERSION in this file whenever the output changes, so installed apps r
 """
 import argparse, csv, json, os, re, sys
 
-SEED_VERSION = 3
+SEED_VERSION = 4
 HERE = os.path.dirname(os.path.abspath(__file__))
 # USDA nutrient ids -> our order. 2048/2047 are the Atwater energies Foundation Foods uses.
 P, F, C, KCAL, FIBER, SODIUM = 1003, 1004, 1005, 1008, 1079, 1093
@@ -163,7 +163,9 @@ def main():
         ap.add_argument('--' + a, required=True)
     ap.add_argument('--out', default=os.path.join(HERE, '..', 'public', 'seed_foods.json'))
     a = ap.parse_args()
-    foods = [*load_foundation(a.foundation), *load_fndds(a.fndds), *load_sr(a.sr)]
+    label = [[f['id'], 3, f['name'], f['group'], f['per100'], f['serving'], f['portions']]
+             for f in json.load(open(os.path.join(HERE, 'label_foods.json'), encoding='utf-8'))]
+    foods = [*load_foundation(a.foundation), *load_fndds(a.fndds), *load_sr(a.sr), *label]
     by_name = {}
     for f in foods:  # FNDDS wins when names collide: it has the best household portions
         k = f[2].lower()

@@ -12,7 +12,7 @@ export interface Backup {
   entries: LogEntry[]
   goals: DailyGoal[]
 }
-const isSeed = (f: Food) => f.source === 'foundation' || f.source === 'sr' || f.source === 'fndds'
+const isSeed = (f: Food) => f.source === 'foundation' || f.source === 'sr' || f.source === 'fndds' || f.source === 'label'
 
 export async function makeBackup(): Promise<Backup> {
   const [entries, goals, aliases, allFoods] = await Promise.all([

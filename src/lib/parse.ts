@@ -172,7 +172,7 @@ export function parseItem(text: string): Omit<ParsedItem, 'meal'> {
     const num = readNumber(m[2])
     const u = m[3] ? readMeasure(m[3]) ?? trailingCount(m[3]) : null
     const whole = u && !u.rest.replace(/^(each|total|cooked|raw|dry)$/i, '')
-    if (num && (whole || (!m[3] && out.qty === null))) {
+    if (num && num.n > 0 && (whole || (!m[3] && out.qty === null))) {
       const state = u?.rest && /^(cooked|raw|dry)$/i.test(u.rest) ? ' ' + u.rest : ''
       if (out.qty === null) { out.qty = num.n; out.unit = u?.unit ?? null }
       else if (u && !out.unit && !out.size && (u.unit in MASS_G || u.unit in VOLUME_ML)) out.size = { qty: num.n, unit: u.unit }

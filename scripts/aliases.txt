@@ -281,3 +281,6 @@ chocolate chip muffin = Muffin, chocolate chip
 french toast = French toast, NFS
 frozen waffle = Waffle, NFS
 powdered sugar = Sugar, NFS
+# Products entered from their labels (scripts/label_foods.json)
+guinness 0; guinness 0.0; guinness zero; guinness non alcoholic; non alcoholic guinness; guinness na; na guinness; alcohol free guinness; guinness alcohol free; guinness non alcoholic draught; guinness draught 0; guinness draught 0.0; guinness 0 beer; guinness non alcoholic beer; non alcoholic guinness beer = Guinness 0.0, non-alcoholic
+guinness; guinness draught; guinness beer; guinness stout = Guinness Draught

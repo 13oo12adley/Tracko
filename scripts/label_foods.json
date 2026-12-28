@@ -1,0 +1,4 @@
+[
+  {"id": 900000001, "name": "Guinness 0.0, non-alcoholic", "group": "b", "per100": [17, 0.3, 3.8, 0, 0, 0.7, 2], "serving": 440, "portions": [["can (14.9 fl oz)", 440], ["fl oz", 29.6]]},
+  {"id": 900000002, "name": "Guinness Draught", "group": "b", "per100": [35, 0.3, 2.8, 0, 0, 0, 0], "serving": 440, "portions": [["can (14.9 fl oz)", 440], ["fl oz", 29.6]]}
+]

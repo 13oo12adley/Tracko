@@ -21,7 +21,7 @@ export async function installSeed(seed: SeedFile) {
   await db.transaction('rw', db.foods, db.foodAliases, db.meta, async () => {
     if ((await db.meta.get('seedVersion'))?.value === seed.version) return
     const old = new Map<number, Food>()
-    await db.foods.where('source').anyOf('foundation', 'sr', 'fndds').each((f) => { if (f.fdcId) old.set(f.fdcId, f) })
+    await db.foods.where('source').anyOf('foundation', 'sr', 'fndds', 'label').each((f) => { if (f.fdcId) old.set(f.fdcId, f) })
     const rows = seed.foods.map((r) => {
       const f = seedFood(r), was = old.get(f.fdcId!)
       return was ? { ...f, id: was.id, isFavorite: was.isFavorite, lastUsedAt: was.lastUsedAt } : f

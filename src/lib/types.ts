@@ -1,4 +1,4 @@
-export type FoodSource = 'foundation' | 'sr' | 'fndds' | 'branded' | 'off' | 'custom'
+export type FoodSource = 'foundation' | 'sr' | 'fndds' | 'label' | 'branded' | 'off' | 'custom'
 /** m meat, fish, egg; g grain, legume; v fruit, veg; b drink; x infant; o other */
 export type FoodGroup = 'm' | 'g' | 'v' | 'b' | 'x' | 'o'
 export type MealType = 'breakfast' | 'lunch' | 'dinner' | 'snack'

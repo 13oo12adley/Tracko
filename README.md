@@ -42,6 +42,8 @@ A name you pick by hand always beats the built-in choice for the same words.
 
 ## Food data
 
+Products USDA does not carry can be added from their labels in `scripts/label_foods.json` (per 100 g: kcal, protein, carbs, fat, fiber, sugar, sodium mg).
+
 `public/seed_foods.json` holds 13,748 foods per 100 g, from USDA FoodData Central (CC0): Foundation Foods (April 2025), FNDDS 2019-2020 and SR Legacy (April 2018). To refresh it, download the files from <https://fdc.nal.usda.gov/download-datasets>, raise `SEED_VERSION` in `scripts/build_seed.py`, and run:
 
 ```sh
