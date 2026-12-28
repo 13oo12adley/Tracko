@@ -1,0 +1,34 @@
+import { useState } from 'react'
+import { fmt, macrosFor } from '../lib/amount'
+import type { Food, Macros } from '../lib/types'
+import { int, MacroLine } from './bits'
+
+const OZ = 28.3495
+interface Value { grams: number; label: string }
+
+/** Set an amount in grams, ounces or any serving the food has on file. */
+export function AmountPicker({ food, start, onSave, saveLabel }: { food: Macros & Partial<Pick<Food, 'portions' | 'servingG'>>; start: Value; onSave: (v: Value) => void; saveLabel: string }) {
+  const units: [string, number][] = [['g', 1], ['oz', OZ], ...(food.portions ?? [])]
+  if (food.servingG && !units.some(([, g]) => g === food.servingG)) units.push(['typical serving', food.servingG])
+  const inOz = / oz$/.test(start.label) && !/fl oz$/.test(start.label)
+  const [unit, setUnit] = useState(inOz ? 1 : 0)
+  const [text, setText] = useState(fmt(inOz ? start.grams / OZ : start.grams))
+  const n = Number(text.replace(',', '.'))
+  const ok = Number.isFinite(n) && n > 0
+  const grams = ok ? n * units[unit][1] : 0
+  const m = macrosFor(food, grams)
+  const swap = (i: number) => { setUnit(i); setText(i < 2 ? fmt((grams || start.grams) / units[i][1]) : '1') }
+  const label = unit < 2 ? `${fmt(n)} ${units[unit][0]}` : `${fmt(n)} × ${units[unit][0]}`
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); if (ok) onSave({ grams, label }) }}>
+      <div className="flex gap-2">
+        <input className="field !w-28 tabular-nums" inputMode="decimal" aria-label="Amount" value={text} onChange={(e) => setText(e.target.value)} onFocus={(e) => e.target.select()} />
+        <select className="field" aria-label="Unit" value={unit} onChange={(e) => swap(+e.target.value)}>
+          {units.map(([l, g], i) => <option key={l + i} value={i}>{i < 2 ? l : `${l} (${fmt(g)} g)`}</option>)}
+        </select>
+      </div>
+      <p className="mt-3 flex items-baseline justify-between"><span className="font-display text-2xl font-bold tabular-nums">{int(m.kcal)} kcal</span><MacroLine m={m} /></p>
+      <button className="btn btn-main mt-3 w-full" disabled={!ok}>{saveLabel}</button>
+    </form>
+  )
+}

@@ -1,0 +1,69 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/bricolage-grotesque/wght.css';
+@import '@fontsource-variable/atkinson-hyperlegible-next/wght.css';
+
+/* Color belongs to the food: beet = protein, corn = carbs, avocado = fat. Everything else stays aubergine. */
+:root {
+  --skin: #211a2b;
+  --flesh: #2e253b;
+  --lift: #3d324d;
+  --rule: #493c5b;
+  --ink: #f5eff8;
+  --soft: #b9abc6;
+  --beet: #ee6a92;
+  --corn: #f3c64f;
+  --avocado: #a3c566;
+  --on-ink: #211a2b;
+  color-scheme: dark;
+}
+[data-theme='light'] {
+  --skin: #f3eff6;
+  --flesh: #ffffff;
+  --lift: #e7dfed;
+  --rule: #d3c7dc;
+  --ink: #2a1f36;
+  --soft: #6b5b7a;
+  --beet: #c22f62;
+  --corn: #b07d00;
+  --avocado: #5b7f1d;
+  --on-ink: #ffffff;
+  color-scheme: light;
+}
+@theme inline {
+  --color-skin: var(--skin);
+  --color-flesh: var(--flesh);
+  --color-lift: var(--lift);
+  --color-rule: var(--rule);
+  --color-ink: var(--ink);
+  --color-soft: var(--soft);
+  --color-beet: var(--beet);
+  --color-corn: var(--corn);
+  --color-avocado: var(--avocado);
+  --color-on-ink: var(--on-ink);
+  --font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+}
+@layer base {
+  html { background: var(--skin); color: var(--ink); -webkit-text-size-adjust: 100%; }
+  body { font-family: var(--font-sans); font-size: 1rem; line-height: 1.45; min-height: 100dvh; overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
+  button { cursor: pointer; touch-action: manipulation; }
+  button:disabled { cursor: default; }
+  /* 16px or more stops iPhone Safari zooming in when a field is tapped */
+  input, textarea, select { font-size: max(1rem, 16px); }
+  :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+  dialog { color: inherit; }
+  dialog::backdrop { background: rgb(12 8 18 / 0.6); }
+  @media (prefers-reduced-motion: reduce) { *, ::before, ::after { animation: none !important; transition: none !important; } }
+}
+@layer components {
+  .page { width: 100%; max-width: 34rem; margin-inline: auto; padding: calc(env(safe-area-inset-top) + 0.75rem) max(1rem, env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + 6rem) max(1rem, env(safe-area-inset-left)); }
+  .btn { min-height: 2.75rem; padding: 0 1.1rem; border-radius: 0.6rem; font-weight: 650; background: var(--lift); }
+  .btn-main { background: var(--ink); color: var(--on-ink); }
+  .btn:disabled { opacity: 0.45; }
+  .field { width: 100%; min-height: 2.75rem; padding: 0.5rem 0.75rem; border-radius: 0.6rem; background: var(--skin); border: 1px solid var(--rule); }
+  .sheet { position: fixed; inset: auto 0 0 0; margin: 0 auto; width: 100%; max-width: 34rem; max-height: 88dvh; overflow-y: auto; overscroll-behavior: contain; background: var(--flesh); border-radius: 1.1rem 1.1rem 0 0; padding: 1.1rem 1rem calc(env(safe-area-inset-bottom) + 1rem); }
+  .sheet[open] { animation: rise 0.18s ease-out; }
+  /* The part of the bar that is typed but not logged yet */
+  .pending { mask-image: repeating-linear-gradient(115deg, #000 0 3px, transparent 3px 6px); }
+}
+@keyframes rise { from { transform: translateY(2rem); opacity: 0.4; } }
