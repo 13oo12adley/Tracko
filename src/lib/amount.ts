@@ -37,7 +37,8 @@ function pickPortion(food: Food, words: string[], phrase: Set<string>, sizeWord:
     s += 0.5 * Math.max(0, main.filter((t) => phrase.has(t)).length - 1)
     for (const t of rest) {
       if (words.includes(t)) continue
-      if (t === 'thin') { s -= 1.5; continue }
+      if (t === 'breakfast' && !phrase.has(t)) { s -= 2; continue }
+      if ((t === 'thin' || t === 'cocktail') && !phrase.has(t)) { s -= 1.5; continue }
       if (SIZES.has(t)) s += sizeWord && t === sizeWord.split(' ')[0] ? 1 : t === 'medium' || t === 'regular' ? 0.3 : t === 'extra' || t === 'miniature' || t === 'mini' ? -0.4 : -0.05
       else s += phrase.has(t) ? 0.5 : main.includes(t) ? -0.5 : -0.12
     }

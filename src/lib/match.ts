@@ -11,7 +11,10 @@ const RAW = new Set(['raw', 'uncooked', 'dry', 'unprepared'])
 const PLAIN_COOKED = new Set(['cooked', 'grilled', 'baked', 'roasted', 'broiled', 'steamed', 'boiled'])
 const OPTIONAL = new Set([
   ...PLAIN_COOKED, 'skinless', 'boneless', 'organic', 'fresh', 'homemade', 'leftover', 'plain', 'regular', 'sliced', 'chopped', 'diced', 'drained', 'whole', 'medium', 'large', 'small', 'favorite', 'lean',
+  'mashed', 'shredded', 'grated', 'crispy', 'crusty', 'crushed', 'natural', 'pure', 'pan', 'seared', 'sauteed', 'melted', 'ripe', 'floret', 'cube', 'fillet', 'filet', 'pitted', 'shelled', 'toasted', 'buttered', 'slow', 'air', 'popped', 'cow', 'craft', 'jasmine', 'basmati', 'russet', 'honeycrisp', 'gala', 'fuji', 'halved', 'cubed', 'minced', 'warm', 'hot', 'cold', 'soft', 'hard', 'old', 'fashioned', 'store', 'bought', 'bakery', 'deli', 'kettle',
 ])
+/** Too vague to guess from: "spring roll" is not a roll, "cookie butter" is not butter. */
+const VAGUE = new Set(['roll', 'wrap', 'bun', 'cream', 'oil', 'butter', 'tot', 'wing', 'bean', 'syrup', 'broth', 'fry', 'tea'])
 const NEUTRAL = new Set(['nfs', 'ns', 'raw', 'cooked', 'type', 'commercially', 'prepared', 'all', 'commercial', 'varietie', 'variety', 'year', 'round', 'average', 'broiler', 'fryer', 'added', 'fat', 'no', 'regular', 'plain', 'eaten', 'skin', 'not'])
 const SPECIAL = new Set([
   'powder', 'mix', 'imitation', 'dehydrated', 'concentrate', 'infant', 'baby', 'babyfood', 'toddler', 'reduced', 'light', 'diet', 'free', 'low', 'condensed', 'substitute', 'meatless', 'vegetarian', 'dried', 'unprepared', 'undiluted', 'school', 'native', 'navajo', 'without', 'pickled', 'creamed', 'gluten', 'soy', 'coated', 'frozen', 'canned', 'sodium',
@@ -63,6 +66,7 @@ export class FoodIndex {
     const q = [...new Set(tokenize(query))]
     if (!q.length) return []
     const wantsRaw = opts.raw || q.some((t) => RAW.has(t))
+    const saysCooked = q.some((t) => PLAIN_COOKED.has(t) || t === 'sauteed')
     const required = q.filter((t) => !OPTIONAL.has(t))
     const noun = (required.length ? required : q).at(-1)
     const N = this.foods.length
@@ -102,7 +106,7 @@ export class FoodIndex {
       if (this.shouty[i] && !a.noun) s -= 0.08
       if (f.group === 'x') s -= 0.3
       const raw = toks.some((t) => RAW.has(t))
-      if (raw && !wantsRaw) s += f.group === 'v' ? 0.05 : f.group === 'm' || f.group === 'g' ? -0.09 : 0
+      if (raw && !wantsRaw) s += f.group === 'v' ? (saysCooked ? -0.12 : 0.05) : f.group === 'm' || f.group === 'g' ? -0.09 : 0
       if (wantsRaw) s += raw ? 0.12 : -0.05
       if (f.isFavorite) s += 0.06
       if (f.lastUsedAt) s += 0.04
@@ -113,7 +117,25 @@ export class FoodIndex {
   }
 
   /** Best single food for a phrase. `weighed` with `rawByDefault` picks the raw entry when one is on file. */
-  resolve(phrase: string, opts: { rawByDefault?: boolean; weighed?: boolean } = {}): Match {
+  resolve(phrase: string, opts: { rawByDefault?: boolean; weighed?: boolean; loose?: boolean } = {}): Match {
+    const first = this.resolveExact(phrase, opts)
+    if (first.confidence === 'high' || !opts.loose) return first
+    // "tzatziki in a flatbread", "fresh spring roll with peanut sauce": try the main part
+    const head = phrase.split(/\s+(?:with|in|on|over|and|&)\s+/i)[0]
+    if (head !== phrase) {
+      const m = this.resolveExact(head, opts)
+      if (m.food && (m.confidence === 'high' || !first.food)) return { food: m.food, confidence: 'low' }
+    }
+    if (first.food) return first
+    // "cilantro-lime rice": drop leading describing words, but only down to a name we know for certain
+    const words = head.replace(/-/g, ' ').split(' ')
+    for (let i = 1; i < words.length; i++) {
+      const key = tokenize(words.slice(i).join(' ')).join(' ')
+      if (!VAGUE.has(key) && this.aliases.has(key)) return { ...this.resolveExact(words.slice(i).join(' '), opts), confidence: 'low' }
+    }
+    return first
+  }
+  private resolveExact(phrase: string, opts: { rawByDefault?: boolean; weighed?: boolean }): Match {
     const toks = tokenize(phrase)
     if (!toks.length) return { food: null, confidence: 'none' }
     const full = this.aliases.get(toks.join(' '))
@@ -124,7 +146,7 @@ export class FoodIndex {
     if (full) return this.aliasHit(full, useRaw)
     const core = toks.filter((t) => !OPTIONAL.has(t) && !RAW.has(t))
     const a = core.length && core.length < toks.length ? this.aliases.get(core.join(' ')) : undefined
-    if (a && (!saysRaw || a.rawFoodId)) return this.aliasHit(a, useRaw)
+    if (a && (!saysRaw || a.rawFoodId || !'mg'.includes(this.get(a.foodId)?.group ?? 'o'))) return this.aliasHit(a, useRaw)
     const top = this.search(phrase, { limit: 1, raw: useRaw })[0]
     if (!top || top.coverage < 0.62 || (!top.noun && top.coverage < 0.8)) return { food: null, confidence: 'none' }
     return { food: top.food, confidence: top.coverage >= 0.93 && top.score >= 0.98 ? 'high' : 'low' }

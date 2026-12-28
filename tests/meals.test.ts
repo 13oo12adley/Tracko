@@ -32,9 +32,13 @@ describe('matching', () => {
     ['coffee with 2 tbsp cream', ['Coffee, brewed', 'Cream, half and half']],
     ['12 oz raw chicken breast', ['Chicken, broiler or fryers, breast, skinless, boneless, meat only, raw']],
     ['grilled chicken thigh', ['Chicken thigh, baked, broiled, or roasted, skin not eaten, from raw']],
+    ['fried banana ice cream', ['Ice cream, fried']],
     ['brocolli', ['Broccoli, raw']],
-    ['kirkland protein bar', [null]],
   ])('%s', (s, want) => expect(names(s)).toEqual(want))
+  it('offers the closest known food for an unknown brand, marked as a guess', () => {
+    expect(read('kirkland protein bar')[0]).toMatchObject({ confidence: 'low' })
+    expect(read('fresh spring roll')[0].food).toBeNull()
+  })
   it('honors the raw setting only for weighed food', () => {
     expect(read('4 oz rice', true)[0].food!.name).toMatch(/raw/)
     expect(read('1 cup rice', true)[0].food!.name).toMatch(/cooked/)

@@ -172,14 +172,15 @@ function DraftLine({ r, target, onClick }: { r: DraftRow; target: MealType; onCl
       </li>
     )
   }
-  const hint = [r.confidence === 'low' && 'Best guess, tap to check', r.amount!.guess, r.macros!.kcal > 2500 && 'That is a lot for one item, check the amount'].filter(Boolean).join('. ')
+  const hint = [r.confidence === 'low' && `Best guess for “${r.item.phrase}”, tap to check`, r.amount!.guess, r.item.details?.some((d) => /\d\s*(oz|lb|g)\b/i.test(d)) && 'The size in brackets was not used, check the amount', r.item.uncounted && `Not counted: ${r.item.uncounted.join(', ')}. Add an amount to count it`, r.macros!.kcal > 2500 && 'That is a lot for one item, check the amount'].filter(Boolean).join('. ')
   return (
     <li className="border-t border-rule">
       <button className="flex w-full justify-between gap-3 py-2.5 text-left" onClick={onClick}>
         <span className="min-w-0 leading-snug">
           {niceName(r.food.name)}
           <span className="block text-sm text-soft">{r.amount!.label}{!/ g$/.test(r.amount!.label) && `, ${int(r.amount!.grams)} g`}{r.item.meal && r.item.meal !== target && `, ${r.item.meal}`}</span>
-          {hint && <span className="block text-sm text-corn">{hint}</span>}
+          {r.item.details && <span className="block text-sm text-soft">Counted as one dish, including {r.item.details.join(', ')}</span>}
+        {hint && <span className="block text-sm text-corn">{hint}</span>}
         </span>
         <span className="shrink-0 tabular-nums">{int(r.macros!.kcal)}</span>
       </button>

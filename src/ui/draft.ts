@@ -22,7 +22,7 @@ export function readDraft(text: string, index: FoodIndex, rawByDefault: boolean,
     count.set(item.text, n)
     const key = `${item.text}#${n}`
     const weighed = (item.size?.unit ?? item.unit ?? '') in MASS_G
-    const { food, confidence } = index.resolve(item.phrase, { rawByDefault, weighed })
+    const { food, confidence } = index.resolve(item.phrase, { rawByDefault, weighed, loose: true })
     if (!food) return { key, item, food, confidence, amount: null, macros: null }
     const amount = over[key] ? { ...over[key], guess: null } : resolveAmount(food, item)
     return { key, item, food, confidence, amount, macros: macrosFor(food, amount.grams) }

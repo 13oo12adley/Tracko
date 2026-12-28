@@ -1,4 +1,5 @@
 import { tokenize } from './text'
+import { mealForNow } from './dates'
 import type { MealType } from './types'
 
 export interface Quantity {
@@ -13,6 +14,10 @@ export interface Quantity {
 export interface ParsedItem extends Quantity {
   text: string
   phrase: string
+  /** Ingredients that are part of this dish already, so they are shown but not counted again. */
+  details?: string[]
+  /** Cooking ingredients named without an amount, such as "sautéed in butter". Not counted. */
+  uncounted?: string[]
   meal: MealType | null
 }
 /** How well a phrase names one known food. Lets the splitter tell "mac and cheese" from "eggs and toast". */
@@ -51,7 +56,7 @@ const MEASURES: [RegExp, string][] = [
   [/^(liters?|litres?|l)(?![a-z])/i, 'l'],
 ]
 const COUNT_UNITS =
-  'can|bottle|package|packet|pack|pkg|bag|box|carton|container|tub|jar|pouch|sleeve|bar|slice|piece|scoop|stick|strip|bowl|glass|mug|plate|serving|portion|order|handful|roll|patty|patties|link|fillet|filet|clove|stalk|ear|head|leaf|leaves|wedge|shot|sprig|spear|square|dollop|pat|splash|drizzle|pinch|dash|rack|side|half|halves'
+  'can|bottle|package|packet|pack|pkg|bag|box|carton|container|tub|jar|pouch|sleeve|bar|slice|piece|scoop|stick|strip|bowl|glass|mug|plate|serving|portion|order|handful|roll|patty|patties|link|fillet|filet|clove|stalk|ear|head|leaf|leaves|wedge|shot|block|sprig|spear|square|dollop|pat|splash|drizzle|pinch|dash|rack|side|half|halves'
 const COUNT_RE = new RegExp(`^(${COUNT_UNITS})(e?s)?(?![a-z])`, 'i')
 const COUNT_CANON: Record<string, string> = {
   pkg: 'package', pack: 'package', packet: 'package', patties: 'patty', filet: 'fillet', portion: 'serving', order: 'serving', side: 'serving', leaves: 'leaf', halves: 'half', carton: 'container', tub: 'container', pouch: 'package',
@@ -113,13 +118,12 @@ const dropOf = (s: string) => s.replace(/^\s*of\s+(the\s+|my\s+)?/i, '').trim()
 
 /** Read amount and food name out of one item, e.g. "Half a can of coke". */
 export function parseItem(text: string): Omit<ParsedItem, 'meal'> {
-  let s = text
+  const b = readBrackets(text)
+  let s = b.text
     .trim()
     .replace(/^[-•*–]\s+/, '')
     .replace(/^(and|then|also|plus)\s+/i, '')
     .replace(/^(today\s+)?(i\s+)?(just\s+)?(had|ate|drank|have|eat|having)\s+/i, '')
-    .replace(/\((\s*(?:~|about\s+)?[\d.½¼¾⅓⅔][^)]*)\)/g, ' $1 ')
-    .replace(/[()]/g, ' ')
     .replace(/[.!\s]+$/, '')
     .replace(/\s+/g, ' ')
     .trim()
@@ -128,6 +132,7 @@ export function parseItem(text: string): Omit<ParsedItem, 'meal'> {
   const lead = readNumber(s)
   if (lead) {
     out.qty = lead.n
+    // "side of ~15 French fries" is handled below; this is the plain case
     s = lead.rest.replace(/^[x×]\s*(?=[\d\s])/i, '').trim()
     const inner = /^[\d.½¼¾]/.test(s) && !NUMBER_NAME.test(s) ? readNumber(s) : null
     const innerUnit = inner && readMeasure(inner.rest.replace(/^-/, ''))
@@ -147,11 +152,19 @@ export function parseItem(text: string): Omit<ParsedItem, 'meal'> {
     }
   } else {
     const c = readCount(s) ?? (/^(cup|pint|glass)\s+of\s/i.test(s) ? readMeasure(s) : null)
-    if (c && /^of\s/i.test(c.rest)) { out.qty = 1; out.unit = c.unit; s = c.rest }
+    if (c && /^of\s/i.test(c.rest)) {
+      out.qty = 1; out.unit = c.unit; s = c.rest
+      const more = readNumber(dropOf(s))
+      if (more && !more.article) { out.qty = more.n; out.unit = null; s = more.rest }
+    }
   }
   s = dropOf(s)
   const sz = s.match(SIZE_RE)
   if (sz) { out.sizeWord = canonSize(sz[2]); s = s.slice(sz[0].length) }
+
+  // "5 cucumber slices"
+  const tail = out.qty !== null && !out.unit && !out.size ? s.match(/^(.*[a-z])\s+(slice|piece|wedge|clove|stalk|square|spear)s?$/i) : null
+  if (tail && !/^(pizza|pork|beef|chicken)$/i.test(tail[1])) { out.unit = tail[2].toLowerCase(); s = tail[1] }
 
   // Amount at the end: "chicken thighs 12 oz", "eggs x2", "1 chicken breast 6 oz"
   let m = s.match(/^(.*?[a-z%)])[\s,:=–-]+(?:x\s*)?((?:~\s*)?(?:\d+\s+\d\/\d|\d+\/\d+|\d*\.?\d+|[½¼¾⅓⅔]))\s*([a-z][a-z. ]*)?$/i)
@@ -169,7 +182,42 @@ export function parseItem(text: string): Omit<ParsedItem, 'meal'> {
     out.qty = +m[2]
     s = m[1]
   }
-  return { ...out, text: text.trim(), phrase: s.replace(/[\s,:–-]+$/, '').trim() }
+  // "3-egg omelet": omelets are sized by the egg, so the count stays 3
+  s = s.replace(/^-?\s*egg\s+(?=.*\bomelet)/i, (m) => { void m; return '' })
+  if (b.weight && !(out.unit && (out.unit in MASS_G || (out.unit in VOLUME_ML && !(b.weight.unit in MASS_G)))) && !out.size) {
+    // "(5 oz)" is the weight of each one; "(approx. 1.5 cups)" describes the whole bowl
+    out.size = b.weight
+    out.unit = null
+    out.qty ??= 1
+  } else if (b.pieces && (out.qty ?? 1) === 1 && !(out.unit && out.unit in MASS_G)) {
+    out.qty = b.pieces
+    out.unit = /^pieces?$/i.test(b.pieceWord!) ? 'piece' : null
+  }
+  out.sizeWord ??= b.sizeWord
+  const phrase = s.replace(/[\s,:–-]+$/, '').trim()
+  return { ...out, text: text.trim(), phrase: b.keep ? `${phrase} ${b.keep}` : phrase, ...(b.details.length ? { details: b.details } : {}) }
+}
+
+/** Pull "(5 oz)", "(8 pieces)", "(medium)", "(unsweetened)" and "(ground beef, marinara)" apart, since each means something different. */
+function readBrackets(text: string) {
+  const out = { text, weight: null as Quantity['size'], pieces: 0, pieceWord: '', sizeWord: null as string | null, keep: '', details: [] as string[] }
+  out.text = text.replace(/\(([^)]*)\)?/g, (_, inner: string) => {
+    const t = inner.trim().replace(/^(approx(imately|\.)?|about|around|roughly|~)\s*/i, '')
+    const n = readNumber(t)
+    const u = n && readMeasure(n.rest.replace(/^-/, ''))
+    if (n && u && !u.rest) { out.weight = { qty: n.n, unit: u.unit }; return ' ' }
+    if (n && !u && /^[a-z]+(\s[a-z]+)?$/i.test(n.rest) && !/^(inch|in|calories?|cal|kcal|min|minutes?)$/i.test(n.rest.replace(/^-/, ''))) { out.pieces = n.n; out.pieceWord = n.rest; return ' ' }
+    for (const part of t.split(/\s*[,;]\s*/)) {
+      const size = part.match(/^(extra[- ]large|jumbo|large|medium|small|mini)$/i)
+      const words = tokenize(part)
+      if (size) out.sizeWord = canonSize(size[1])
+      else if (words.length && words.every((w) => MODIFIER.has(w))) out.keep += (out.keep && ' ') + part
+      else if (/^made (with|from)\s/i.test(part)) out.details.push(part.replace(/^made (with|from)\s+/i, ''))
+      else if (/[a-z]{3}/i.test(part) && !/\d\s*(%|-?inch|g\b)|^(eaten|homemade|bakery|no |in |made )/i.test(part)) out.details.push(part)
+    }
+    return ' '
+  })
+  return out
 }
 const trailingCount = (s: string) => {
   const m = s.trim().match(COUNT_RE)
@@ -179,20 +227,32 @@ const trailingCount = (s: string) => {
 }
 const canonSize = (w: string) => { const k = w.toLowerCase().replace(' ', '-'); return SIZE_CANON[k] ?? k }
 
-const NEVER_END = /(^|\s)(dr|mr|mrs|ms|st|fl|approx|no)$/i
+const NEVER_END = /(^|\s)(dr|mr|mrs|ms|st|fl|approx|no)$|^\s*\d{1,3}$/i
 const UNIT_END = /(^|[\s\d])(oz|ozs|tbsp|tbs|tsp|lb|lbs|c|pt|qt|gal|pkg)$/i
 
 /** Break free text at sentence ends, commas, semicolons and new lines, without breaking "1.5", "12 oz." or "1,200". */
-export function splitChunks(text: string): string[] {
-  const out: string[] = []
-  let buf = ''
-  const flush = () => { if (/[a-z\d]/i.test(buf)) out.push(buf.trim()); buf = '' }
+export const splitChunks = (text: string): string[] => splitSentences(text).flat()
+/** Sentences, each a list of comma-separated parts. */
+interface Sentence extends Array<string> { newLine?: boolean }
+function splitSentences(text: string): Sentence[] {
+  const out: Sentence[] = [[]]
+  out[0].newLine = true
+  let buf = '', depth = 0
+  const flush = (sentence = true, line = false) => {
+    if (/[a-z\d]/i.test(buf)) out[out.length - 1].push(buf.trim())
+    buf = ''
+    if (sentence && out[out.length - 1].length) out.push([])
+    if (line) out[out.length - 1].newLine = true
+  }
   for (let i = 0; i < text.length; i++) {
     const ch = text[i], prev = text[i - 1] ?? ' ', next = text[i + 1] ?? ' '
-    if (ch === '\n' || ch === ';' || ch === '•') flush()
+    if (ch === '(' && text.indexOf(')', i) > 0 && !text.slice(i, text.indexOf(')', i)).includes('\n')) depth = 1
+    if (ch === ')') depth = 0
+    if (depth) buf += ch
+    else if (ch === '\n' || ch === ';' || ch === '•') flush(true, ch === '\n')
     else if (ch === ',') {
       if (/\d/.test(prev) && /^\d{3}(?!\d)/.test(text.slice(i + 1))) buf += ch
-      else flush()
+      else flush(false)
     } else if (ch === '.' || ch === '!') {
       if (/\d/.test(next) && !/[a-z]/i.test(prev)) buf += ch
       else if (NEVER_END.test(buf)) buf += ch
@@ -207,55 +267,163 @@ export function splitChunks(text: string): string[] {
 const MODIFIER = new Set(
   'skinless boneless raw uncooked cooked grilled baked roasted broiled steamed fried boiled scrambled drained dry plain unsweetened sweetened salted unsalted chopped sliced diced shredded lean fresh frozen canned organic toasted black rare medium well'.split(' '),
 )
-const DISH = new Set('sandwich wrap soup salad pizza burger casserole omelet taco burrito quesadilla sauce dip smoothy sub bowl stew pie cake cookie muffin bagel toast cereal ramen curry kabob skewer dressing'.split(' '))
+const DISH = new Set(
+  'sandwich wrap panini burger cheeseburger hamburger soup salad pizza casserole omelet taco burrito quesadilla enchilada fajita sauce dip smoothy sub bowl stew chili pie cake cookie muffin bagel toast cereal ramen pho curry kabob skewer dressing fry risotto lasagna gumbo paella jambalaya scampi pasta stirfry'.split(' '),
+)
+/** Dishes whose USDA entry already contains the usual ingredients. */
+const COMPOSITE = new Set(
+  'sandwich wrap panini burger cheeseburger hamburger taco burrito quesadilla enchilada soup stew chili pho ramen pizza risotto curry masala casserole lasagna pie omelet gumbo paella jambalaya scampi parmesan latte cappuccino mocha smoothy congee'.split(' '),
+)
+const isComposite = (phrase: string) => {
+  const t = tokenize(phrase)
+  if (t[0] === 'string' || (t.includes('parmesan') && !t.includes('eggplant') && !t.includes('chicken') && !t.includes('veal'))) return false
+  return t.some((w) => COMPOSITE.has(w)) || t.includes('stuffed') || (t.includes('stir') && t.includes('fry')) || (t.includes('pad') && t.includes('thai')) || (t.includes('salad') && /pasta|macaroni|potato|tuna|egg|chicken/.test(phrase))
+}
+/** Eaten next to a dish rather than inside it: "soup with crackers", "burger with fries". */
+const SIDE = new Set('fry chip cracker salad ranch bread naan rice fruit apple banana drink coke soda beer coffee tea juice water toast egg hummus guacamole'.split(' '))
+/** Next to nothing in calories, and rarely measured. Skipped unless an amount is given. */
+const SEASONING = new Set(
+  'salt sea flaky kosher pepper black red flake cinnamon turmeric herb basil cilantro parsley mint dill oregano thyme rosemary garlic lemon lime scallion chive ginger paprika cumin nutmeg spice seasoning vinegar nori zest'.split(' '),
+)
+const onlySeasoning = (s: string) => { const t = tokenize(s); return t.length > 0 && t.every((w) => SEASONING.has(w)) }
 const startsAmount = (s: string) => {
   const n = readNumber(s.trim())
   return (!!n && !!n.rest) || new RegExp(`^(${COUNT_UNITS}|cup)s?\\s+of\\s`, 'i').test(s.trim())
 }
 
-function splitJoined(chunk: string, knows: Knows): string[] {
-  const re = /\s+(and|&|plus|\+|with|w\/)\s*(?=\S)/gi
+/** One spelling for the many ways to say "with". */
+const plainJoins = (s: string) =>
+  s
+    .replace(/\s+(cooked|boiled|poached|made|prepared)\s+(in|with)\s+(plain\s+)?water\b/gi, '')
+    .replace(/,?\s+(lightly\s+)?(topped|drizzled|dusted|sprinkled|mixed|tossed|served|garnished|finished|spread|seasoned|toasted|sweetened)\s+with\s+/gi, ' with ')
+    .replace(/^(topped|drizzled|dusted|sprinkled|mixed|tossed|served|garnished|finished|spread|seasoned)\s+with\s+/i, '')
+    .replace(/\s+(cooked|saut[eé]ed|fried|tossed|simmered|seared|scrambled)\s+(in|with)\s+/gi, (_, _v, _j, at: number, all: string) =>
+      startsAmount(all.slice(at).replace(/^\s+\S+\s+\S+\s+/, '')) ? ' with ' : ' cookedin ')
+
+interface Part { text: string; details: string[]; open: boolean; cooking?: boolean }
+
+/** Split "a with b and c" into separate foods, or keep the extras as details when the dish already includes them. */
+function splitJoined(chunk: string, knows: Knows): Part[] {
+  const whole = (text = chunk, details: string[] = [], open = false): Part[] => [{ text, details, open }]
+  // Brackets keep their place in the text but must not be split inside.
+  const masked = chunk.replace(/\([^)]*\)/g, (m) => '\u0001'.repeat(m.length))
+  const made = masked.match(/\s+(?:(?:made|filled|stuffed|loaded)\s+(?:with|from|of)|cookedin)\s+/i)
+  const re = /\s+(and|&|plus|\+|with|w\/|in|over|on|cookedin)\s*(?=\S)/gi
   let m: RegExpExecArray | null
-  while ((m = re.exec(chunk))) {
+  while ((m = re.exec(masked))) {
     const left = chunk.slice(0, m.index).trim(), right = chunk.slice(m.index + m[0].length).trim()
     if (!left || !right) continue
     if (/^(a\s+)?half\b/i.test(right) && /(\d|\b(one|two|three|four|five|six))$/i.test(left)) continue // "two and a half"
-    const l = parseItem(left).phrase
+    const isMade = made && m.index >= made.index! && m.index < made.index! + made[0].length
+    const l = parseItem(isMade ? chunk.slice(0, made.index) : left).phrase
     if (!l) continue
+    const join = m[1].toLowerCase()
     const cut = () => [...splitJoined(left, knows), ...splitJoined(right, knows)]
-    if (/^(plus|\+)$/i.test(m[1]) || startsAmount(right)) return cut()
-    const rt = tokenize(right)
-    if (rt.length >= 2 && DISH.has(rt[rt.length - 1]) && tokenize(l).length <= 2) return [chunk]
-    if (knows.isOneFood(parseItem(chunk).phrase)) return [chunk]
-    if (knows.isFood(l) && knows.isFood(parseItem(right.split(/\s+(?:and|&|plus|with|w\/)\s*/i)[0]).phrase)) return cut()
+    const amount = startsAmount(right)
+    if (isMade) {
+      const rest = splitJoined(right, knows)
+      const measured = rest.slice(1).filter((p) => startsAmount(p.text))
+      return [{ text: chunk.slice(0, made.index).trim(), details: rest.filter((p) => !measured.includes(p)).map((p) => p.text), open: true, cooking: join === 'cookedin' }, ...measured]
+    }
+    if (join === 'on' || join === 'in' || join === 'over') {
+      if (amount) return cut()
+      continue
+    }
+    if (join === 'plus' || join === '+' || amount) return cut()
+    const rt = tokenize(right.split(/\s+(?:with|in|over|on|cookedin)\s+/i)[0])
+    if (join === 'and' && rt.length >= 2 && DISH.has(rt[rt.length - 1]) && tokenize(l).length <= 2) continue
+    if (onlySeasoning(right)) return splitJoined(left, knows)
+    const first = parseItem(right.split(/\s+(?:and|&|plus|with|w\/)\s*/i)[0]).phrase
+    if (join === 'with' || join === 'w/') {
+      const lt = tokenize(first)
+      if (isComposite(l) && !SIDE.has(lt[lt.length - 1])) {
+        const rest = splitJoined(right, knows), measured = rest.filter((p) => startsAmount(p.text))
+        return [{ text: left, details: rest.filter((p) => !measured.includes(p)).map((p) => p.text), open: true }, ...measured]
+      }
+    }
+    if (knows.isOneFood(parseItem(chunk).phrase)) return whole()
+    if (knows.isFood(l) && knows.isFood(first)) return cut()
   }
-  return [chunk]
+  return whole()
 }
 
 const MEAL_WORD = '(breakfast|brunch|lunch|dinner|supper|snacks?|dessert)'
+const CLOCK = /^(?:at\s+)?(\d{1,2})[:.](\d{2})\s*([ap])\.?m?\.?(?:\s*[:,–-])?\s*|^(?:at\s+)?(\d{1,2})\s*([ap])\.?m\.?(?:\s*[:,–-])?\s*|^([01]?\d|2[0-3]):([0-5]\d)\s*[:,–-]?\s+/i
+function readClock(s: string): { meal: MealType; rest: string } | null {
+  const m = s.match(CLOCK)
+  if (!m) return null
+  let h = +(m[1] ?? m[4] ?? m[6])
+  const half = (m[3] ?? m[5] ?? '').toLowerCase()
+  if (half) h = (h % 12) + (half === 'p' ? 12 : 0)
+  return { meal: mealForNow(new Date(2000, 0, 1, h, +(m[2] ?? m[7] ?? 0))), rest: s.slice(m[0].length) }
+}
+/** "Bento box:" names the meal; the foods follow it. */
+const TITLE = /^([a-z][a-z'’&/ -]{2,44}):\s*/i
+const NO_NAME = /^(portion|serving|bowl|plate|slice|piece|cup)?s?$/i
+
 const toMeal = (w: string): MealType =>
   /^(breakfast|brunch)$/i.test(w) ? 'breakfast' : /^lunch$/i.test(w) ? 'lunch' : /^(dinner|supper)$/i.test(w) ? 'dinner' : 'snack'
 
 export function parseMeal(text: string, knows: Knows = KNOWS_NOTHING): ParsedItem[] {
   const items: ParsedItem[] = []
   let meal: MealType | null = null
-  for (let chunk of splitChunks(text)) {
-    let m = chunk.match(new RegExp(`^(?:for\\s+)?${MEAL_WORD}\\s*(?::|-\\s|$)\\s*`, 'i')) ?? chunk.match(new RegExp(`^for\\s+${MEAL_WORD}\\s*`, 'i'))
-    if (m) { meal = toMeal(m[1]); chunk = chunk.slice(m[0].length) }
-    let here = meal
-    if ((m = chunk.match(new RegExp(`\\s+(?:for|at)\\s+${MEAL_WORD}$`, 'i')))) { here = toMeal(m[1]); chunk = chunk.slice(0, m.index) }
-    if (!chunk.trim()) continue
-    const toks = tokenize(chunk)
-    const last = items[items.length - 1]
-    if (last && toks.length && toks.every((t) => MODIFIER.has(t))) {
-      last.text += ', ' + chunk
-      last.phrase += ' ' + chunk
-      continue
-    }
-    for (const part of splitJoined(chunk, knows)) {
-      const it = parseItem(part)
-      if (it.phrase && /[a-z]/i.test(it.phrase)) items.push({ ...it, meal: here })
-    }
+  let lineMeal = null as MealType | null
+  for (const sentence of splitSentences(text)) {
+    if (sentence.newLine) lineMeal = null
+    let title = ''
+    let cooking = false
+    let dish = null as ParsedItem | null // ingredients named without an amount belong to this
+    let here = lineMeal ?? meal
+    sentence.forEach((raw, i) => {
+      let chunk = raw.replace(/\s+/g, ' ')
+      let m: RegExpMatchArray | null
+      if (i === 0) {
+        chunk = chunk.replace(/^\d{1,3}[.)]\s+(?=\S)/, '').replace(/^[-•*–]\s+/, '')
+        const clock = readClock(chunk)
+        if (clock) { here = lineMeal = clock.meal; chunk = clock.rest }
+        m = chunk.match(new RegExp(`^(?:for\\s+)?${MEAL_WORD}\\s*(?::|-\\s|\\(.*\\)$|$)\\s*`, 'i')) ?? chunk.match(new RegExp(`^for\\s+${MEAL_WORD}\\s*`, 'i'))
+        if (m) { here = toMeal(m[1]); if (clock) lineMeal = here; else meal = here; chunk = chunk.slice(m[0].length) }
+        if ((m = chunk.match(TITLE))) { title = m[1]; chunk = chunk.slice(m[0].length) }
+      }
+      let mealHere = here
+      if ((m = chunk.match(new RegExp(`\\s+(?:for|at)\\s+${MEAL_WORD}$`, 'i')))) { mealHere = toMeal(m[1]); chunk = chunk.slice(0, m.index) }
+      chunk = plainJoins(chunk.replace(/^(and|then|also)\s+/i, '')).trim()
+      if (!chunk) return
+      const toks = tokenize(chunk)
+      const last = items[items.length - 1]
+      if (i > 0 && last && toks.length && toks.every((t) => MODIFIER.has(t))) {
+        last.text += ', ' + chunk
+        last.phrase += ' ' + chunk
+        return
+      }
+      const amount = startsAmount(chunk)
+      if (dish && !amount) {
+        const bits = splitJoined(chunk, knows)
+        const loose = bits.filter((p) => !startsAmount(p.text)).map((p) => p.text)
+        const field = cooking ? 'uncounted' : 'details'
+        const named = cooking ? loose.filter((t) => !onlySeasoning(t)) : loose
+        if (named.length) dish[field] = [...(dish[field] ?? []), ...named]
+        const measured = bits.filter((p) => startsAmount(p.text))
+        if (!measured.length) return
+        chunk = measured.map((p) => p.text).join(' and ')
+      }
+      if (!startsAmount(chunk) && onlySeasoning(chunk)) return
+      dish = null
+      for (const part of splitJoined(chunk, knows)) {
+        const it = parseItem(part.text)
+        if (!startsAmount(part.text) && onlySeasoning(it.phrase)) continue
+        // "Shepherd's pie: 1.5-cup portion": the title is the food
+        if (NO_NAME.test(it.phrase) && title) it.phrase = title
+        if (!it.phrase || !/[a-z]/i.test(it.phrase)) continue
+        const item: ParsedItem = { ...it, meal: mealHere }
+        const extra = part.cooking ? part.details.filter((t) => !onlySeasoning(t)) : []
+        const details = [...(it.details ?? []), ...(part.cooking ? [] : part.details)]
+        if (details.length) item.details = details
+        if (extra.length) item.uncounted = extra
+        items.push(item)
+        if (part.open) { dish = item; cooking = !!part.cooking }
+      }
+    })
   }
   return items
 }

@@ -13,7 +13,7 @@ Raise SEED_VERSION in this file whenever the output changes, so installed apps r
 """
 import argparse, csv, json, os, re, sys
 
-SEED_VERSION = 2
+SEED_VERSION = 3
 HERE = os.path.dirname(os.path.abspath(__file__))
 # USDA nutrient ids -> our order. 2048/2047 are the Atwater energies Foundation Foods uses.
 P, F, C, KCAL, FIBER, SODIUM = 1003, 1004, 1005, 1008, 1079, 1093
@@ -70,6 +70,8 @@ def clean_portions(raw):
             continue
         label = re.sub(r'\s*\((no ice|nfs)\)|,? yields?\b.*$|\s*\(yield after cooking\)', '', label).strip(' ,')
         label = {'tbsp': 'tablespoon', 'tsp': 'teaspoon'}.get(label, label)
+        if label == 'string':  # one peeled strand of string cheese, not the stick
+            continue
         if label in seen:
             continue
         seen.add(label)
@@ -78,6 +80,9 @@ def clean_portions(raw):
 
 
 def split_count(desc):
+    h = re.match(r'^\s*(\d)/(\d)\s+([a-z].*)$', desc, re.I)
+    if h:  # "1/2 pepper with filling" -> one pepper
+        return int(h[1]) / int(h[2]), h[3]
     m = re.match(r'^\s*(\d+(?:\.\d+)?)\s+(?!%|calorie)(.*)$', desc)
     return (float(m[1]), m[2]) if m and float(m[1]) else (1.0, desc)
 
