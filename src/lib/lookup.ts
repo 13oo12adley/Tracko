@@ -103,7 +103,7 @@ export async function lookup(query: string, key: string): Promise<LookupResult> 
   let note: string | undefined
   if (usda.status === 'rejected') {
     const status = (usda.reason as { status?: number }).status
-    if (status === 429) note = 'USDA’s free searches are used up for now, so some foods may be missing. A free key in Settings raises it.'
+    if (status === 429) note = 'USDA’s free searches are used up for now, so some foods may be missing. A free key in Settings gives you far more.'
     if (status === 403) note = 'USDA rejected the key in Settings, so some foods may be missing.'
   }
   const want = tokenize(query)
