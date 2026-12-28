@@ -17,6 +17,12 @@ function household(text: string | undefined, grams: number): [string, number][] 
   return n > 0 ? [[m[2].slice(0, 40).trim(), r1(grams / n)]] : []
 }
 
+/** Some records say 0 kcal next to real macros. Work it out from the macros then; trust any other figure. */
+const energy = (kcal: number | undefined, p: number, c: number, f: number) => {
+  const fromMacros = 4 * p + 4 * c + 9 * f
+  return Math.round(kcal === undefined || (kcal === 0 && fromMacros > 20) ? fromMacros : kcal)
+}
+
 /* eslint-disable @typescript-eslint/no-explicit-any */
 export function fromFdc(f: any): NewFood | null {
   const n = (id: number) => f.foodNutrients?.find((x: any) => x.nutrientId === id)?.value
@@ -31,7 +37,7 @@ export function fromFdc(f: any): NewFood | null {
     ...base, fdcId: f.fdcId, source: 'branded',
     group: /^ml/i.test(f.servingSizeUnit ?? '') ? 'b' : 'o',
     name: brand && !desc.toLowerCase().includes(brand.toLowerCase()) ? `${desc} (${title(brand)})` : desc,
-    kcal: Math.round(n(1008) ?? 4 * (n(1003) ?? 0) + 4 * (n(1005) ?? 0) + 9 * (n(1004) ?? 0)),
+    kcal: energy(n(1008), n(1003) ?? 0, n(1005) ?? 0, n(1004) ?? 0),
     protein: r1(n(1003)), carbs: r1(n(1005)), fat: r1(n(1004)), fiber: r1(n(1079)), sugar: r1(n(2000)), sodium: Math.round(n(1093) ?? 0),
     portions, servingG: r1(g || 100),
   }
@@ -48,7 +54,7 @@ export function fromOff(p: any): NewFood | null {
   return {
     ...base, source: 'off', group: /ml|\bl\b/i.test(p.product_quantity_unit ?? p.serving_quantity_unit ?? '') ? 'b' : 'o',
     name: brand && !name.toLowerCase().includes(brand.toLowerCase()) ? `${name} (${brand})` : name,
-    kcal: Math.round(Number(kcal)), protein: r1(n.proteins_100g), carbs: r1(n.carbohydrates_100g), fat: r1(n.fat_100g),
+    kcal: energy(Number(kcal), Number(n.proteins_100g) || 0, Number(n.carbohydrates_100g) || 0, Number(n.fat_100g) || 0), protein: r1(n.proteins_100g), carbs: r1(n.carbohydrates_100g), fat: r1(n.fat_100g),
     fiber: r1(n.fiber_100g), sugar: r1(n.sugars_100g), sodium: Math.round((Number(n.sodium_100g) || 0) * 1000),
     portions, servingG: r1(g || 100),
   }

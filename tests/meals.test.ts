@@ -60,6 +60,11 @@ describe('online results', () => {
     const a = resolveAmount({ ...f, id: 1 }, { qty: 1, unit: 'roll', size: null, sizeWord: null, phrase: 'smarties' })
     expect(Math.round(macrosFor(f, a.grams).kcal)).toBe(25)
   })
+  it('repairs a record that claims 0 kcal, but leaves diet soda alone', () => {
+    const rec = (carbs: number) => fromFdc({ description: 'X', foodNutrients: [{ nutrientId: 1008, value: 0 }, { nutrientId: 1005, value: carbs }] })!.kcal
+    expect(rec(85.7)).toBe(343)
+    expect(rec(0.3)).toBe(0)
+  })
   it('reads Open Food Facts', () => {
     expect(fromOff({ product_name: 'SMARTIES Hexa Multipack 6x34g', brands: 'Nestlé, Smarties', serving_quantity: 17, serving_size: '17 g (portion)', nutriments: { 'energy-kcal_100g': 467, proteins_100g: 5.3, carbohydrates_100g: 68.5, fat_100g: 18.4, sodium_100g: 0.052 } })).toMatchObject({ kcal: 467, protein: 5.3, sodium: 52, servingG: 17 })
     expect(fromOff({ product_name: 'No numbers', nutriments: {} })).toBeNull()
