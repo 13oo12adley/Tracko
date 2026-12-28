@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { fmt, macrosFor, servingOf } from '../lib/amount'
+import { fmt, macrosFor, servingOf, servingWords } from '../lib/amount'
 import type { Food, Macros } from '../lib/types'
 import { int, MacroLine } from './bits'
 
@@ -14,9 +14,12 @@ export function AmountPicker({ food, start, onSave, saveLabel }: { food: Macros 
   // Open in the unit it was written in: "1 × package" shows as 1 package, not 89 g
   const asWritten = start.label.match(/^([\d.]+) (?:× (.+)|(servings?))$/)
   const at = asWritten ? units.findIndex(([l, g], i) => i > 1 && (asWritten[2] ? l.replace(/, nfs$/, '') === asWritten[2] : g === serving)) : -1
+  // "1 cup", or a typical serving of something measured in cups, opens in cups rather than grams
+  const spoken = start.label.match(/ (cup|tablespoon|teaspoon)s?$/)?.[1] ?? (start.label === '1 serving' && food.name ? servingWords(food as Food)?.match(/ (cup|tablespoon)s?$/)?.[1] : undefined)
+  const scoop = spoken ? units.findIndex(([l], i) => i > 1 && l.startsWith(spoken)) : -1
   const inOz = / oz$/.test(start.label) && !/fl oz$/.test(start.label)
-  const [unit, setUnit] = useState(at > 0 ? at : inOz ? 1 : 0)
-  const [text, setText] = useState(at > 0 ? asWritten![1] : fmt(inOz ? start.grams / OZ : start.grams))
+  const [unit, setUnit] = useState(scoop > 0 ? scoop : at > 0 ? at : inOz ? 1 : 0)
+  const [text, setText] = useState(scoop > 0 ? fmt(start.grams / units[scoop][1]) : at > 0 ? asWritten![1] : fmt(inOz ? start.grams / OZ : start.grams))
   const n = Number(text.replace(',', '.'))
   const ok = Number.isFinite(n) && n > 0
   const grams = ok ? n * units[unit][1] : 0
