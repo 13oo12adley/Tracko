@@ -1,10 +1,11 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useEffect, useState, type ReactNode } from 'react'
 import { makeBackup, restoreBackup } from '../lib/backup'
-import { epochDay } from '../lib/dates'
 import { db, goalFor } from '../lib/db'
+import { listRemoved, putBack } from '../lib/removed'
 import { setSettings, useSettings } from '../lib/settings'
-import { int, MACROS } from './bits'
+import { dayTitle, epochDay } from '../lib/dates'
+import { int, MACROS, niceName } from './bits'
 
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="mt-7"><h2 className="border-b border-rule pb-1 font-display text-lg font-bold">{title}</h2><div className="mt-3 grid gap-3">{children}</div></section>
@@ -52,6 +53,7 @@ export function SettingsPage() {
   const s = useSettings()
   const [kept, setKept] = useState<boolean | null>(null)
   const [note, setNote] = useState('')
+  const [removed, setRemoved] = useState(listRemoved)
   const [key, setKey] = useState(s.fdcKey)
   useEffect(() => { navigator.storage?.persisted?.().then(setKept).catch(() => {}) }, [])
   const count = useLiveQuery(() => db.logEntries.count())
@@ -105,6 +107,17 @@ export function SettingsPage() {
         </div>
         {note && <p role="status">{note}</p>}
       </Section>
+      {removed.length > 0 && (
+        <Section title="Recently removed">
+          <p className="text-sm text-soft">Entries you undid or deleted, kept for two weeks.</p>
+          <ul>{removed.map((r) => (
+            <li key={`${r.at}-${r.entry.id}`} className="flex items-center justify-between gap-3 border-b border-rule py-2 last:border-0">
+              <span className="min-w-0 leading-snug">{niceName(r.entry.name)}<span className="block text-sm text-soft">{dayTitle(r.entry.dateEpochDay)}, {r.entry.amountLabel}, {int(r.entry.kcal)} kcal</span></span>
+              <button className="btn shrink-0" onClick={async () => { await putBack(r); setRemoved(listRemoved()) }}>Put back</button>
+            </li>
+          ))}</ul>
+        </Section>
+      )}
       <Section title="Appearance">
         <Choice name="Appearance" value={s.theme} options={[['dark', 'Dark'], ['light', 'Light']]} onChange={(theme) => setSettings({ theme })} />
       </Section>

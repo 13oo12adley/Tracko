@@ -4,6 +4,7 @@ import { addMacros, macrosFor } from '../lib/amount'
 import { dayTitle, epochDay, mealForNow } from '../lib/dates'
 import { db, goalFor } from '../lib/db'
 import { getLibrary, markUsed, useLibrary } from '../lib/library'
+import { removeEntries } from '../lib/removed'
 import { useSettings } from '../lib/settings'
 import { MEALS, type LogEntry, type MealType } from '../lib/types'
 import { AmountPicker } from './AmountPicker'
@@ -29,6 +30,7 @@ export function LogPage() {
   const busy = useRef(false)
 
   const entries = useLiveQuery(() => db.logEntries.where('dateEpochDay').equals(day).sortBy('loggedAt'), [day])
+  const latest = useLiveQuery(() => db.logEntries.orderBy('dateEpochDay').last())
   const goal = useLiveQuery(() => goalFor(day), [day])
   const eaten = useMemo(() => addMacros(entries ?? []), [entries])
 
@@ -82,7 +84,7 @@ export function LogPage() {
     } finally { busy.current = false }
   }
   async function takeBack() {
-    await db.logEntries.bulkDelete(undo!.ids)
+    await removeEntries(undo!.ids)
     setText((now) => (now.trim() && now !== undo!.text && now !== undo!.left ? `${undo!.text}\n${now}` : undo!.text))
     setUndo(null)
   }
@@ -96,7 +98,7 @@ export function LogPage() {
   const composing = text.trim().length > 0
   return (
     <>
-      <DayHeader day={day} setDay={setDay} eaten={eaten} pending={composing ? pending : addMacros([])} goal={goal} />
+      <DayHeader loaded={!!entries} day={day} setDay={setDay} eaten={eaten} pending={composing ? pending : addMacros([])} goal={goal} />
 
       <section aria-label="Add food" className="mt-5 scroll-mt-3 rounded-xl bg-flesh p-3">
         <textarea rows={Math.min(7, Math.max(2, text.split('\n').length, Math.ceil(text.length / 38)))} value={text} onChange={(e) => setText(e.target.value)}
@@ -111,6 +113,7 @@ export function LogPage() {
             {ready.length ? `Log ${ready.length} ${ready.length === 1 ? 'item' : 'items'}, ${int(pending.kcal)} kcal` : 'Log'}
           </button>
         </div>
+        {composing && ready.length > 0 && <p className="mt-2 text-sm text-soft">Not logged yet. Tap Log to save {ready.length === 1 ? 'it' : 'these'}.</p>}
         {composing && rows.length > 0 && <ul className="mt-2">{rows.map((r) => <DraftLine key={r.key} r={r} target={target} onClick={() => setEditing(r.key)} />)}</ul>}
       </section>
 
@@ -140,6 +143,9 @@ export function LogPage() {
         )
       })}
       {entries?.length === 0 && !composing && <p className="mt-6 text-soft">Nothing logged {dayTitle(day).toLowerCase() === 'today' ? 'yet today' : 'on this day'}. Type a meal the way you would say it, amounts first or last.{!goal && ' Set a daily goal in Settings to see what is left.'}</p>}
+      {entries?.length === 0 && latest && latest.dateEpochDay !== day && (
+        <button className="btn mt-3" onClick={() => setDay(latest.dateEpochDay)}>Go to your latest entries, {dayTitle(latest.dateEpochDay)}</button>
+      )}
 
       {undo && (
         <div role="status" className="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+4.5rem)] z-20 mx-auto flex max-w-sm items-center justify-between rounded-lg bg-ink py-1 pl-4 pr-1 text-on-ink">
@@ -214,7 +220,7 @@ function EntrySheet({ e, onClose }: { e: LogEntry; onClose: () => void }) {
       </label>
       <AmountPicker food={{ ...per100, portions: food?.portions, servingG: food?.servingG }} start={{ grams: e.grams, label: e.amountLabel }} saveLabel="Save amount"
         onSave={async (v) => { await db.logEntries.update(e.id, { grams: v.grams, amountLabel: v.label, ...macrosFor(per100, v.grams) }); onClose() }} />
-      <button className="btn mt-2 w-full text-beet" onClick={async () => { await db.logEntries.delete(e.id); onClose() }}>Delete from log</button>
+      <button className="btn mt-2 w-full text-beet" onClick={async () => { await removeEntries([e.id]); onClose() }}>Delete from log</button>
     </Sheet>
   )
 }

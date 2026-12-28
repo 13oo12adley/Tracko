@@ -44,7 +44,7 @@
   --font-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
 }
 @layer base {
-  html { background: var(--skin); color: var(--ink); -webkit-text-size-adjust: 100%; }
+  html { overscroll-behavior-y: none; background: var(--skin); color: var(--ink); -webkit-text-size-adjust: 100%; }
   body { font-family: var(--font-sans); font-size: 1rem; line-height: 1.45; min-height: 100dvh; overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
   button { cursor: pointer; touch-action: manipulation; }
   button:disabled { cursor: default; }

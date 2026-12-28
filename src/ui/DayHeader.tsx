@@ -25,7 +25,7 @@ function EnergyBar({ eaten, pending, goal }: { eaten: Macros; pending: Macros; g
   )
 }
 
-export function DayHeader({ day, setDay, eaten, pending, goal }: { day: number; setDay: (d: number) => void; eaten: Macros; pending: Macros; goal?: DailyGoal }) {
+export function DayHeader({ day, setDay, eaten, pending, goal, loaded }: { loaded: boolean; day: number; setDay: (d: number) => void; eaten: Macros; pending: Macros; goal?: DailyGoal }) {
   const today = epochDay()
   const end = day > today ? day : today - Math.floor((today - day) / 7) * 7
   const start = end - 6
@@ -60,8 +60,8 @@ export function DayHeader({ day, setDay, eaten, pending, goal }: { day: number; 
         <button aria-label="Week after" disabled={day >= today} className="-mr-3 w-9 text-2xl text-soft disabled:opacity-30" onClick={() => setDay(Math.min(today, day + 7))}>›</button>
       </div>
       <p className="mt-4 flex items-baseline justify-between">
-        <span><span className="font-display text-4xl font-extrabold tabular-nums tracking-tight">{int(sum.kcal)}</span> kcal</span>
-        {goal && <span className="tabular-nums text-soft">{left >= 0 ? `${int(left)} left of ${int(goal.kcal)}` : `${int(-left)} over ${int(goal.kcal)}`}</span>}
+        <span><span className="font-display text-4xl font-extrabold tabular-nums tracking-tight">{loaded ? int(eaten.kcal) : '…'}</span> kcal{pending.kcal >= 0.5 && <span className="text-soft"> + {int(pending.kcal)} not logged</span>}</span>
+        {goal && <span className="tabular-nums text-soft">{left >= 0 ? `${int(left)} left` : `${int(-left)} over`}{pending.kcal < 0.5 && ` of ${int(goal.kcal)}`}</span>}
       </p>
       <EnergyBar eaten={eaten} pending={pending} goal={goal?.kcal} />
       <dl className="mt-2 flex justify-between gap-2">

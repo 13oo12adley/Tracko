@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { db } from './db'
+import { startSafetyCopy } from './safety'
 import { FoodIndex } from './match'
 import { seedAliases, seedFood, type SeedFile } from './seed'
 import { aliasKey } from './text'
@@ -8,7 +9,7 @@ import type { Food, FoodAlias } from './types'
 declare const __SEED_VERSION__: number
 
 /** All foods in memory for instant matching. Dexie stays the source of truth. */
-interface Library { status: 'loading' | 'installing' | 'ready' | 'error'; index: FoodIndex; error?: string }
+interface Library { status: 'loading' | 'installing' | 'ready' | 'error'; index: FoodIndex; error?: string; dbDown?: boolean; restored?: number }
 let lib: Library = { status: 'loading', index: new FoodIndex([], []) }
 const subs = new Set<() => void>()
 const publish = (next: Partial<Library>) => { lib = { ...lib, ...next }; subs.forEach((f) => f()) }
@@ -37,14 +38,24 @@ export async function installSeed(seed: SeedFile) {
 let starting: Promise<void> | null = null
 export function startLibrary() {
   return (starting ??= (async () => {
+    // Opening can fail, or on iPhone hang, when the browser's storage process dies. The data is still there.
+    try {
+      await Promise.race([db.open(), new Promise((_, no) => setTimeout(() => no(new Error('timeout')), 8000))])
+    } catch (e) {
+      starting = null
+      publish({ status: 'error', dbDown: true, error: e instanceof Error ? e.message : String(e) })
+      return
+    }
     try {
       if ((await db.meta.get('seedVersion'))?.value !== __SEED_VERSION__) {
-        publish({ status: 'installing' })
+        publish({ status: 'installing', dbDown: false })
         const res = await fetch(`${import.meta.env.BASE_URL}seed_foods.json?v=${__SEED_VERSION__}`)
         if (!res.ok) throw new Error(`The food list did not download (${res.status}).`)
         await installSeed(await res.json())
       }
       await reloadLibrary()
+      const restored = await startSafetyCopy()
+      if (restored) publish({ restored })
     } catch (e) {
       starting = null
       publish({ status: 'error', error: e instanceof Error ? e.message : String(e) })
@@ -53,7 +64,7 @@ export function startLibrary() {
 }
 export async function reloadLibrary() {
   const [foods, aliases] = await Promise.all([db.foods.toArray(), db.foodAliases.toArray()])
-  publish({ status: 'ready', index: new FoodIndex(foods, aliases) })
+  publish({ status: 'ready', dbDown: false, index: new FoodIndex(foods, aliases) })
 }
 
 const touched = (foods: Food[]) => { foods.forEach((f) => lib.index.put(f)); publish({}) }

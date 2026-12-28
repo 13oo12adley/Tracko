@@ -33,6 +33,8 @@ On each phone, open the address and add it to the Home Screen **before** logging
 | `src/lib/lookup.ts` | USDA branded search, then Open Food Facts |
 | `src/lib/library.ts` | Loads the food list and remembers your choices |
 | `src/lib/db.ts` | Dexie schema |
+| `src/lib/safety.ts` | Second copy of the log, restored if the database is lost |
+| `src/lib/removed.ts` | Undone and deleted entries, kept two weeks |
 | `scripts/aliases.txt` | Everyday words and the USDA entry each one means |
 
 A name you pick by hand always beats the built-in choice for the same words.
