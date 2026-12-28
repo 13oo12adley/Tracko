@@ -30,7 +30,12 @@ export function App() {
   const [tab, setTab] = useState<(typeof TABS)[number][0]>('log')
   const { status, error, dbDown, restored } = useLibrary()
   const { theme } = useSettings()
-  const { needRefresh: [stale], updateServiceWorker } = useRegisterSW()
+  const { needRefresh: [stale], updateServiceWorker } = useRegisterSW({
+    onRegisteredSW(_url, reg) {
+      // Installed apps are resumed far more often than they are restarted, so look for updates then too.
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg?.update().catch(() => {}) })
+    },
+  })
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     document.querySelector('meta[name=theme-color]')?.setAttribute('content', theme === 'dark' ? '#211a2b' : '#f3eff6')

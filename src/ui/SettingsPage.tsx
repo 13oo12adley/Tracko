@@ -8,6 +8,8 @@ import { setSettings, useSettings } from '../lib/settings'
 import { dayTitle, epochDay } from '../lib/dates'
 import { int, MACROS, niceName } from './bits'
 
+declare const __BUILD__: string
+
 const Section = ({ title, children }: { title: string; children: ReactNode }) => (
   <section className="mt-7"><h2 className="border-b border-rule pb-1 font-display text-lg font-bold">{title}</h2><div className="mt-3 grid gap-3">{children}</div></section>
 )
@@ -116,7 +118,7 @@ export function SettingsPage() {
       <Section title="Appearance">
         <Choice name="Appearance" value={s.theme} options={[['dark', 'Dark'], ['light', 'Light']]} onChange={(theme) => setSettings({ theme })} />
       </Section>
-      <p className="mt-8 text-sm text-soft">Food data: USDA FoodData Central (public domain) and Open Food Facts (Open Database License). Values are averages, not medical advice.</p>
+      <p className="mt-8 text-sm text-soft">Food data: USDA FoodData Central (public domain) and Open Food Facts (Open Database License). Values are averages, not medical advice. Tracko version {__BUILD__}.</p>
     </>
   )
 }

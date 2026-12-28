@@ -17,7 +17,8 @@ const base = `/${(process.env.BASE_PATH ?? '').replace(/^\/|\/$/g, '')}/`.replac
 
 export default defineConfig({
   base,
-  define: { __SEED_VERSION__: seedVersion() },
+  // GitHub numbers every deploy; Settings shows it so two phones can be compared.
+  define: { __BUILD__: JSON.stringify(process.env.GITHUB_RUN_NUMBER ?? 'dev'), __SEED_VERSION__: seedVersion() },
   plugins: [
     react(),
     tailwindcss(),
