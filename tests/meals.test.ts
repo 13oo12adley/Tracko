@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { macrosFor, resolveAmount } from '../src/lib/amount'
-import { fromFdc, fromOff } from '../src/lib/lookup'
+import { macrosFor, resolveAmount, servingWords } from '../src/lib/amount'
+import { fromFdc, fromOff, shortlist } from '../src/lib/lookup'
 import { readDraft } from '../src/ui/draft'
 import { makeIndex } from './helpers'
 
@@ -89,5 +89,30 @@ describe('finding a food by its everyday name', () => {
   it('reads a product from the Open Food Facts search service', () => {
     expect(fromOff({ product_name: 'Zero Sugar', brands: ['xx:Coca-Cola'], serving_quantity: 330, serving_quantity_unit: 'ml', serving_size: '330ml', nutriments: { 'energy-kcal_100g': 0.3 } }))
       .toMatchObject({ name: 'Zero Sugar (Coca-Cola)', servingG: 330, group: 'b' })
+  })
+})
+
+describe('curry and rice', () => {
+  const index = makeIndex()
+  it.each(['a cup of green curry and white rice', '1 cup red curry with rice', '1 cup thai green curry chicken and jasmine rice'])('%s', (t) => {
+    const rows = readDraft(t, index, false, {})
+    expect(rows.map((r) => r.food?.name)).toEqual(['Thai curry with chicken and coconut milk (green, red or yellow)', 'Rice, white, cooked, no added fat'])
+    expect(rows.map((r) => Math.round(r.macros!.kcal))).toEqual([286, 152])
+  })
+})
+describe('short, sized search results', () => {
+  const index = makeIndex()
+  it.each([['white rice', '3/4 cup'], ['green curry', '1 cup'], ['coke', '1 can (12 fl oz)'], ['egg', '1 egg'], ['oreo', '3 sandwiches']])('%s: %s', (q, words) => {
+    expect(servingWords(index.suggest(q, 10)[0])).toBe(words)
+  })
+  it('lists each kind of rice once', () => {
+    const names = index.suggest('white rice', 10).map((f) => f.name)
+    expect(names).not.toContain('Rice, white, cooked, NS as to fat')
+  })
+  it('keeps one of a product entered many times, and not the mistyped one', () => {
+    const p = (kcal: number, servingG = 100) => fromOff({ product_name: 'Heineken 0.0', brands: ['xx:Heineken'], serving_quantity: servingG === 100 ? undefined : servingG, serving_quantity_unit: 'ml', nutriments: { 'energy-kcal_100g': kcal, carbohydrates_100g: kcal / 4 } })!
+    const got = shortlist([p(53, 250), p(21), p(21, 330), p(27, 331)], () => 1)
+    expect(got).toHaveLength(1)
+    expect(got[0]).toMatchObject({ kcal: 21, servingG: 330 })
   })
 })

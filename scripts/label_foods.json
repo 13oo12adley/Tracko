@@ -1,4 +1,5 @@
 [
   {"id": 900000001, "name": "Guinness 0.0, non-alcoholic", "group": "b", "per100": [17, 0.3, 3.8, 0, 0, 0.7, 2], "serving": 440, "portions": [["can (14.9 fl oz)", 440], ["fl oz", 29.6]]},
-  {"id": 900000002, "name": "Guinness Draught", "group": "b", "per100": [35, 0.3, 2.8, 0, 0, 0, 0], "serving": 440, "portions": [["can (14.9 fl oz)", 440], ["fl oz", 29.6]]}
+  {"id": 900000002, "name": "Guinness Draught", "group": "b", "per100": [35, 0.3, 2.8, 0, 0, 0, 0], "serving": 440, "portions": [["can (14.9 fl oz)", 440], ["fl oz", 29.6]]},
+  {"id": 900000003, "name": "Thai curry with chicken and coconut milk (green, red or yellow)", "group": "m", "per100": [119, 8.8, 1.5, 8.7, 2.6, 0.5, 550], "serving": 240, "portions": [["cup", 240]]}
 ]

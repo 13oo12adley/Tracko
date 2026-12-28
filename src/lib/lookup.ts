@@ -112,12 +112,24 @@ export async function lookup(query: string, key: string): Promise<LookupResult> 
     return want.filter((t) => has.includes(t)).length / Math.max(1, want.length) - 0.02 * Math.min(10, has.length)
   }
   const all = [...(usda.status === 'fulfilled' ? usda.value : []), ...(off.status === 'fulfilled' ? off.value : [])]
-  const seen = new Set<string>()
-  const foods = all
-    .map((f) => ({ f, s: fit(f) }))
-    .sort((a, b) => b.s - a.s)
-    .filter(({ f }) => { const k = `${tokenize(f.name).sort().join(' ')}|${Math.round(f.kcal / 5)}`; return !seen.has(k) && !!seen.add(k) })
-    .slice(0, 15)
-    .map(({ f }) => f)
-  return { foods, note }
+  return { foods: shortlist(all, fit), note }
+}
+
+/** The same product is often entered many times. Keep one of each, and leave out the ones that hardly match. */
+export function shortlist(all: NewFood[], fit: (f: NewFood) => number): NewFood[] {
+  const groups = new Map<string, NewFood[]>()
+  for (const f of all) {
+    const k = [...new Set(tokenize(f.name.replace(/%/g, '')))].sort().join(' ')
+    groups.set(k, [...(groups.get(k) ?? []), f])
+  }
+  const best = [...groups.values()].map((list) => {
+    // One mistyped entry should not win: take one near the middle that says how big a serving is
+    const kcal = list.map((f) => f.kcal).sort((a, b) => a - b)
+    const middle = kcal[Math.floor((kcal.length - 1) / 2)]
+    const off = (f: NewFood) => (Math.abs(f.kcal - middle) > Math.max(6, middle * 0.15) ? 2 : 0) + (f.servingG === 100 && !f.portions.length ? 1 : 0)
+    return [...list].sort((a, b) => off(a) - off(b))[0]
+  })
+  const scored = best.map((f) => ({ f, s: fit(f) })).sort((a, b) => b.s - a.s)
+  const top = scored[0]?.s ?? 0
+  return scored.filter((x) => x.s > top - 0.45).slice(0, 10).map((x) => x.f)
 }

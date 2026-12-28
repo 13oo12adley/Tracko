@@ -1,3 +1,5 @@
+import { useState, type ReactNode } from 'react'
+import { fmt, macrosFor, servingOf, servingWords } from '../lib/amount'
 import type { Food, Macros } from '../lib/types'
 
 export const MACROS = [
@@ -17,20 +19,36 @@ export function MacroLine({ m, className = '' }: { m: Macros; className?: string
   )
 }
 export const SOURCE: Record<Food['source'], string> = {
-  foundation: 'USDA', sr: 'USDA', fndds: 'USDA', branded: 'USDA branded', off: 'Open Food Facts', label: 'Product label', custom: 'Yours',
+  foundation: 'USDA', sr: 'USDA', fndds: 'USDA', branded: 'USDA branded', off: 'Open Food Facts', label: 'Published figures', custom: 'Yours',
 }
 /** USDA's catalog shorthand, put into words. Display only. */
 export const niceName = (n: string) =>
   n.replace(/,? NFS\b/g, '').replace(/,? NS as to [^,]+/g, '').replace(/, from raw$/, '').replace(/^Candies, (MARS SNACKFOOD US, |HERSHEY, )?/, '')
 
-export function FoodRow({ food, onClick, selected }: { food: Pick<Food, 'name' | 'kcal' | 'source' | 'protein' | 'carbs' | 'fat'>; onClick: () => void; selected?: boolean }) {
+/** A food with the numbers for one serving, and what that serving is. */
+export function FoodRow({ food, onClick, selected }: { food: Food; onClick: () => void; selected?: boolean }) {
+  const g = servingOf(food), words = servingWords(food), m = macrosFor(food, g)
   return (
     <button onClick={onClick} aria-pressed={selected} className={`block w-full border-b border-rule py-2.5 text-left last:border-0 ${selected ? 'font-semibold' : ''}`}>
       <span className="flex justify-between gap-3 leading-snug">
         <span>{niceName(food.name)}{selected && <span className="font-normal text-soft"> (in use)</span>}</span>
-        <span className="shrink-0 tabular-nums">{food.kcal} kcal</span>
+        <span className="shrink-0 tabular-nums">{int(m.kcal)} kcal</span>
       </span>
-      <span className="flex justify-between gap-3"><MacroLine m={food} className="font-normal" /><span className="text-sm font-normal text-soft">{SOURCE[food.source]}</span></span>
+      <span className="block text-sm font-normal">{words ? `${words}, ${fmt(g)} g` : '100 g (no serving size given)'}</span>
+      <MacroLine m={m} className="font-normal" />
     </button>
+  )
+}
+
+/** The first few, and the rest only when asked for. */
+export function ShortList<T>({ items, first, children }: { items: T[]; first: number; children: (item: T, i: number) => ReactNode }) {
+  const [all, setAll] = useState(false)
+  // One leftover is not worth a button
+  const shown = all || items.length <= first + 1 ? items : items.slice(0, first)
+  return (
+    <>
+      {shown.map(children)}
+      {shown.length < items.length && <button className="min-h-11 w-full py-2 text-left font-semibold underline underline-offset-4" onClick={() => setAll(true)}>Show {items.length - shown.length} more</button>}
+    </>
   )
 }

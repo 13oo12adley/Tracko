@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { deleteFood, saveFood, toggleFavorite, useLibrary } from '../lib/library'
 import type { Food } from '../lib/types'
-import { FoodRow, int, MacroLine, niceName, SOURCE } from './bits'
+import { FoodRow, int, MacroLine, niceName, ShortList, SOURCE } from './bits'
 import { FoodFinder } from './FoodFinder'
 import { FoodForm } from './FoodForm'
 import { Sheet } from './Sheet'
@@ -31,8 +31,8 @@ export function FoodsPage() {
         <input type="search" className="field" placeholder={`Search ${int(lib.index.size)} foods`} aria-label="Search foods" value={q} onChange={(e) => setQ(e.target.value)} />
         <button className="btn shrink-0" onClick={() => setAdding(true)}>Add food</button>
       </div>
-      <p className="mt-2 text-sm text-soft">Numbers are per 100 g.</p>
-      {hits ? (hits.length ? hits.map((f) => <FoodRow key={f.id} food={f} onClick={() => setOpen(f.id)} />) : <p className="mt-4 text-soft">No match. Use Add food to look it up online or enter a label.</p>)
+      <p className="mt-2 text-sm text-soft">Numbers are for the serving shown.</p>
+      {hits ? (hits.length ? <ShortList key={q} items={hits} first={8}>{(f) => <FoodRow key={f.id} food={f} onClick={() => setOpen(f.id)} />}</ShortList> : <p className="mt-4 text-soft">No match. Use Add food to look it up online or enter a label.</p>)
         : groups.map(([name, list]) => list.length > 0 && (
           <section key={name} className="mt-5">
             <h2 className="border-b border-rule pb-1 font-display text-lg font-bold">{name}</h2>

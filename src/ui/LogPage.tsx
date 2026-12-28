@@ -1,6 +1,6 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
-import { addMacros, macrosFor, resolveAmount } from '../lib/amount'
+import { addMacros, macrosFor, resolveAmount, servingWords } from '../lib/amount'
 import { dayTitle, epochDay, mealForNow } from '../lib/dates'
 import { goalFor } from '../lib/db'
 import { getLibrary, markUsed, saveFood, useLibrary } from '../lib/library'
@@ -180,7 +180,7 @@ function DraftLine({ r, target, onClick }: { r: DraftRow; target: MealType; onCl
       <button className="flex w-full justify-between gap-3 py-2.5 text-left" onClick={onClick}>
         <span className="min-w-0 leading-snug">
           {niceName(r.food.name)}
-          <span className="block text-sm text-soft">{r.amount!.label}{!/ g$/.test(r.amount!.label) && `, ${int(r.amount!.grams)} g`}{r.item.meal && r.item.meal !== target && `, ${r.item.meal}`}</span>
+          <span className="block text-sm text-soft">{r.amount!.label === '1 serving' ? servingWords(r.food!) ?? '1 serving' : r.amount!.label}{!/ g$/.test(r.amount!.label) && `, ${int(r.amount!.grams)} g`}{r.item.meal && r.item.meal !== target && `, ${r.item.meal}`}</span>
           {r.item.details && <span className="block text-sm text-soft">Counted as one dish, including {r.item.details.join(', ')}</span>}
         {hint && <span className="block text-sm text-corn">{hint}</span>}
         </span>

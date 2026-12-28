@@ -3,7 +3,7 @@ import { rememberName, saveFood, useLibrary } from '../lib/library'
 import { lookup, whyFailed, type LookupResult, type NewFood } from '../lib/lookup'
 import { getSettings } from '../lib/settings'
 import type { Food } from '../lib/types'
-import { FoodRow } from './bits'
+import { FoodRow, ShortList } from './bits'
 import { FoodForm } from './FoodForm'
 
 const EMPTY: NewFood = { name: '', source: 'custom', group: 'o', kcal: 0, protein: 0, carbs: 0, fat: 0, fiber: 0, sugar: 0, sodium: 0, portions: [], servingG: 100, isFavorite: 0, lastUsedAt: 0 }
@@ -15,7 +15,7 @@ export function FoodFinder({ phrase, unit, current, onPick }: { phrase: string; 
   const [q, setQ] = useState(phrase)
   const [online, setOnline] = useState<Online>('idle')
   const [label, setLabel] = useState(false)
-  const local = useMemo(() => index.suggest(q, 8), [index, q])
+  const local = useMemo(() => index.suggest(q, 10), [index, q])
   const box = useRef<HTMLInputElement>(null)
   const turn = useRef(0)
 
@@ -68,18 +68,18 @@ export function FoodFinder({ phrase, unit, current, onPick }: { phrase: string; 
           {typeof online === 'object' && 'failed' in online && <p role="alert" className="py-3">{online.failed}</p>}
           {found?.note && <p className="pt-2 text-sm text-soft">{found.note}</p>}
           {found && !found.foods.length && <p className="py-3 text-soft">Nothing found online. Try fewer words, such as just the brand.</p>}
-          {found?.foods.map((f, i) => <FoodRow key={i} food={f} onClick={() => pick(f)} />)}
+          {found && <ShortList key={turn.current} items={found.foods} first={4}>{(f, i) => <FoodRow key={i} food={{ ...f, id: 0 }} onClick={() => pick(f)} />}</ShortList>}
         </section>
       )}
       {local.length > 0 && (
         <section aria-label="On this phone">
           <h3 className="border-b border-rule pb-1 font-display font-bold">On this phone</h3>
-          {local.map((f) => <FoodRow key={f.id} food={f} selected={f.id === current} onClick={() => pick(f)} />)}
+          <ShortList key={`${q}|${online === 'idle'}`} items={local} first={online === 'idle' ? 4 : 2}>{(f) => <FoodRow key={f.id} food={f} selected={f.id === current} onClick={() => pick(f)} />}</ShortList>
         </section>
       )}
       {online === 'idle' && <p className="mt-4 text-soft">{local.length ? 'Not listed? ' : ''}Press Search to look online, including brands.</p>}
       <button className="btn mt-4 w-full" onClick={() => setLabel(true)}>Type it in from the label</button>
-      <p className="mt-3 text-sm text-soft">Numbers are per 100 g. You set how much you had next.</p>
+      <p className="mt-3 text-sm text-soft">Numbers are for the serving shown. You set how much you had next.</p>
     </div>
   )
 }

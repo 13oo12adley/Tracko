@@ -120,14 +120,21 @@ export class FoodIndex {
   suggest(query: string, limit: number): Food[] {
     const key = tokenize(query).join(' ')
     if (!key) return []
-    const named = [...this.aliases.values()].filter((a) => a.alias === key || (key.length >= 3 && a.alias.startsWith(key)))
+    const known = this.aliases.get(key)
+    const startsSo = key.length < 3 ? [] : [...this.aliases.values()].filter((a) => a !== known && a.alias.startsWith(key))
       .sort((a, b) => a.alias.length - b.alias.length).slice(0, 4).map((a) => this.get(a.foodId))
-    const found = this.search(query, { limit, prefix: true }).filter((h) => h.coverage > 0.5).map((h) => h.food)
-    return [...new Set([...named, ...found])].filter((f): f is Food => !!f).slice(0, limit)
+    const found = this.search(query, { limit: limit * 2, prefix: true }).filter((h) => h.coverage > 0.5).map((h) => h.food)
+    // When the words are a food's exact everyday name, longer names that merely start the same come last
+    const order = known ? [this.get(known.foodId), ...found, ...startsSo] : [...startsSo, ...found]
+    const out: Food[] = []
+    for (const f of order) if (f && !out.some((o) => o === f || nearlySame(o, f))) out.push(f)
+    return out.slice(0, limit)
   }
 
   /** Best single food for a phrase. `weighed` with `rawByDefault` picks the raw entry when one is on file. */
   resolve(phrase: string, opts: { rawByDefault?: boolean; weighed?: boolean; loose?: boolean } = {}): Match {
+    // Fresh rolls in rice paper are nothing like the fried ones, and USDA has no entry for them
+    if (/\b(fresh spring|summer) rolls?\b/i.test(phrase)) return { food: null, confidence: 'none' }
     const first = this.resolveExact(phrase, opts)
     if (first.confidence === 'high' || !opts.loose) return first
     // "tzatziki in a flatbread", "fresh spring roll with peanut sauce": try the main part
@@ -170,6 +177,13 @@ export class FoodIndex {
     const food = this.get((raw && a.rawFoodId) || a.foodId) ?? null
     return { food, confidence: food ? 'high' : 'none' }
   }
+}
+
+/** USDA lists many foods several times over ("no added fat", "NS as to fat"). One of each is enough to choose from. */
+function nearlySame(a: Food, b: Food): boolean {
+  const key = (f: Food) => [...new Set(tokenize(f.name).filter((t) => !NEUTRAL.has(t) && t !== 'type'))].sort().join(' ')
+  const near = (x: number, y: number) => Math.abs(x - y) <= Math.max(2, 0.08 * Math.max(x, y))
+  return near(a.kcal, b.kcal) && near(a.protein, b.protein) && near(a.fat, b.fat) && key(a) === key(b)
 }
 
 /** Close misspelling of a longer word. A different ending ("smarties" / "smart") is a different word, not a typo. */

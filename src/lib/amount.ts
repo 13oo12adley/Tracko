@@ -72,6 +72,27 @@ export function servingOf(food: Food): number {
   return oz * (/wine/i.test(food.name) ? 5 : 8)
 }
 
+const FRACTIONS: [number, string][] = [[0.25, '1/4'], [1 / 3, '1/3'], [0.5, '1/2'], [2 / 3, '2/3'], [0.75, '3/4'], [1, '1'], [1.25, '1 1/4'], [1.5, '1 1/2'], [2, '2']]
+
+/** One serving in words a person can picture: "3/4 cup", "2 slices", "1 can (12 fl oz)". Null when nothing says how big it is. */
+export function servingWords(food: Food): string | null {
+  const g = servingOf(food)
+  const names = food.portions.filter(([l, w]) => w > 0 && !/^\d/.test(l)).map(([l, w]) => [l.replace(/, nfs$/, ''), w] as const)
+  const same = names.find(([, w]) => Math.abs(w / g - 1) < 0.02)
+  if (same && !same[0].startsWith('fl oz')) return `1 ${same[0]}`
+  for (const [l, w] of names) {
+    if (!/^(cup|tablespoon)\b/.test(l)) continue
+    const f = FRACTIONS.find(([n]) => Math.abs(g / w / n - 1) < 0.05)
+    if (f) return `${f[1]} ${l.startsWith('cup') ? 'cup' : 'tablespoon'}${f[0] > 1 ? 's' : ''}`
+  }
+  for (const [l, w] of names) {
+    const n = Math.round(g / w)
+    if (/^[a-z]+$/.test(l) && !/^(teaspoon|package|serving)$/.test(l) && n >= 2 && n <= 30 && Math.abs(g / w / n - 1) < 0.05) return `${n} ${SIZES.has(l) ? l : plural(l, n)}`
+  }
+  const oz = names.find(([l]) => l.startsWith('fl oz'))
+  return oz ? `${fmt(Math.round(g / oz[1]))} fl oz` : g === 100 ? null : '1 serving'
+}
+
 export function resolveAmount(food: Food, q: Quantity & { phrase: string }): Amount {
   const phrase = new Set(tokenize(q.phrase))
   const n = q.qty ?? 1
