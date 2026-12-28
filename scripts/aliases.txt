@@ -156,3 +156,17 @@ ham sandwich = Ham sandwich on wheat
 grilled cheese = Grilled cheese sandwich, NFS
 chicken sandwich = Chicken fillet sandwich, NFS
 chicken caesar salad = Chicken or turkey caesar garden salad, chicken and/or turkey, lettuce, tomato, cheese, no dressing
+# Counted finger foods and candy
+hot wing; buffalo wing; buffalo chicken wing; hot chicken wing; spicy wing = Chicken "wings" with hot sauce, from fast food / restaurant
+honey hot wing; bbq wing; honey bbq wing; honey garlic wing; garlic parmesan wing; teriyaki wing; lemon pepper wing; bbq chicken wing = Chicken "wings" with other sauces or seasoning, from fast food / restaurant
+boneless wing; boneless chicken wing; boneless hot wing; boneless buffalo wing; honey boneless wing; boneless honey hot wing; honey hot boneless wing; boneless bbq wing = Chicken "wings", boneless, with hot sauce, from fast food / restaurant
+m&m; m&ms; plain m&m; plain m&ms = Candies, MARS SNACKFOOD US, M&M's Milk Chocolate Candies
+peanut m&m; peanut m&ms = Candies, MARS SNACKFOOD US, M&M's Peanut Chocolate Candies
+oreo; oreo cookie = Cookie, chocolate sandwich
+tater tot; tot = Potato puffs, frozen, oven-heated
+jelly bean; jellybean = Candies, jellybeans
+celery; celery stick; celery stalk = Celery, raw
+cherry tomato; grape tomato = Tomatoes, raw
+egg roll; eggroll = Egg roll, with beef and/or pork
+pot sticker; potsticker; dumpling; gyoza = Wonton, dumpling or pot sticker, fried
+sushi roll = Sushi, NFS

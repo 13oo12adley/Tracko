@@ -47,20 +47,34 @@ export function startLibrary() {
       return
     }
     try {
-      if ((await db.meta.get('seedVersion'))?.value !== __SEED_VERSION__) {
+      const have = (await db.meta.get('seedVersion'))?.value
+      if (have !== __SEED_VERSION__) {
+        // On an upgrade the list already here keeps working, and stays if the upgrade fails.
+        if (have !== undefined) { await reloadLibrary(); void upgrade(); await startSafety(); return }
         publish({ status: 'installing', dbDown: false })
         const res = await fetch(`${import.meta.env.BASE_URL}seed_foods.json?v=${__SEED_VERSION__}`)
         if (!res.ok) throw new Error(`The food list did not download (${res.status}).`)
         await installSeed(await res.json())
       }
       await reloadLibrary()
-      const restored = await startSafetyCopy()
-      if (restored) publish({ restored })
+      await startSafety()
     } catch (e) {
       starting = null
       publish({ status: 'error', error: e instanceof Error ? e.message : String(e) })
     }
   })())
+}
+async function startSafety() {
+  const restored = await startSafetyCopy()
+  if (restored) publish({ restored })
+}
+async function upgrade() {
+  try {
+    const res = await fetch(`${import.meta.env.BASE_URL}seed_foods.json?v=${__SEED_VERSION__}`)
+    if (!res.ok) return
+    await installSeed(await res.json())
+    await reloadLibrary()
+  } catch { /* tried again at the next start */ }
 }
 export async function reloadLibrary() {
   const [foods, aliases] = await Promise.all([db.foods.toArray(), db.foodAliases.toArray()])

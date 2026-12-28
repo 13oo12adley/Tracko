@@ -13,7 +13,7 @@ Raise SEED_VERSION in this file whenever the output changes, so installed apps r
 """
 import argparse, csv, json, os, re, sys
 
-SEED_VERSION = 1
+SEED_VERSION = 2
 HERE = os.path.dirname(os.path.abspath(__file__))
 # USDA nutrient ids -> our order. 2048/2047 are the Atwater energies Foundation Foods uses.
 P, F, C, KCAL, FIBER, SODIUM = 1003, 1004, 1005, 1008, 1079, 1093

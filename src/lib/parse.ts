@@ -68,7 +68,7 @@ export function readNumber(input: string): Num | null {
   let m: RegExpMatchArray | null
   if (NUMBER_NAME.test(s)) return null
   if ((m = s.match(/^(a\s+)?half\s+(a\s+)?dozen\b\s*/i))) return { n: 6, rest: s.slice(m[0].length) }
-  if ((m = s.match(/^(a|one)\s+dozen\b\s*/i))) return { n: 12, rest: s.slice(m[0].length) }
+  if ((m = s.match(/^(a|one|two|three|four|\d+)\s+dozen\b\s*/i))) return { n: 12 * (WORD_NUM[m[1].toLowerCase()] ?? (+m[1] || 1)), rest: s.slice(m[0].length) }
   if ((m = s.match(/^(a\s+)?couple(\s+of)?\b\s*/i))) return { n: 2, rest: s.slice(m[0].length) }
   if ((m = s.match(/^(a\s+)?few\b\s*/i))) return { n: 3, rest: s.slice(m[0].length) }
   if ((m = s.match(/^three[- ]quarters?(\s+of)?(\s+(an?|the))?\b\s*/i))) return { n: 0.75, rest: s.slice(m[0].length) }

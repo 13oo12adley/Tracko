@@ -172,7 +172,7 @@ function DraftLine({ r, target, onClick }: { r: DraftRow; target: MealType; onCl
       </li>
     )
   }
-  const hint = [r.confidence === 'low' && 'Best guess, tap to check', r.amount!.guess].filter(Boolean).join('. ')
+  const hint = [r.confidence === 'low' && 'Best guess, tap to check', r.amount!.guess, r.macros!.kcal > 2500 && 'That is a lot for one item, check the amount'].filter(Boolean).join('. ')
   return (
     <li className="border-t border-rule">
       <button className="flex w-full justify-between gap-3 py-2.5 text-left" onClick={onClick}>

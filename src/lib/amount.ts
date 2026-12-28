@@ -15,6 +15,8 @@ const UNIT_WORDS: Record<string, string[]> = {
   package: ['package', 'packet', 'pack', 'bag', 'pouch'], bag: ['bag', 'package'], box: ['box', 'package'], container: ['container', 'carton'],
   fillet: ['fillet', 'filet'], bar: ['bar'], stalk: ['stalk', 'rib'], square: ['square', 'piece'], glass: ['glass'], patty: ['patty'], half: ['half'], roll: ['roll'],
 }
+/** Portions that hold many pieces, or are just a measure. Anything else on file is one piece of the food. */
+const NOT_A_PIECE = /^(cup|tablespoon|teaspoon|fl oz|quart|pint|gallon|serving|single serving|nlea|package|bag|box|container|carton|can\b|bottle|jar|sleeve|bowl|unit|order|large pot|small pot|kids|value|recipe|loaf|pie\b|cake\b|pizza|\d)|\b(bag|package|order|serving|drink)\b/
 const FALLBACK_ML: Record<string, number> = { glass: 240, mug: 240, can: 355, bottle: 500, shot: 44, splash: 15, bowl: 350 }
 const FALLBACK_G: Record<string, number> = { handful: 30, splash: 15, drizzle: 7, dollop: 15, pat: 5, pinch: 0.4, dash: 0.6, clove: 3 }
 const SIZES = new Set(['small', 'medium', 'large', 'regular', 'miniature', 'mini', 'extra'])
@@ -31,10 +33,13 @@ function pickPortion(food: Food, words: string[], phrase: Set<string>, sizeWord:
     if (needWord && !named) continue
     if (!needWord && !named && !COUNTABLE.has(main[0])) continue
     let s = named ? 3 : /^(slice|piece|any)$/.test(main[0]) ? 1.5 : 1.8
+    // "baby carrot" beats "regular carrot" when both words were typed
+    s += 0.5 * Math.max(0, main.filter((t) => phrase.has(t)).length - 1)
     for (const t of rest) {
       if (words.includes(t)) continue
+      if (t === 'thin') { s -= 1.5; continue }
       if (SIZES.has(t)) s += sizeWord && t === sizeWord.split(' ')[0] ? 1 : t === 'medium' || t === 'regular' ? 0.3 : t === 'extra' || t === 'miniature' || t === 'mini' ? -0.4 : -0.05
-      else s += phrase.has(t) ? 0.2 : main.includes(t) ? -0.5 : -0.12
+      else s += phrase.has(t) ? 0.5 : main.includes(t) ? -0.5 : -0.12
     }
     if (!best || s > best.s) best = { p, s }
   }
@@ -98,10 +103,18 @@ export function resolveAmount(food: Food, q: Quantity & { phrase: string }): Amo
     if (p) return portion(p)
   }
   if (q.qty === null) return serving('No amount given, used a typical serving')
+  if (isDrink(food) && !q.sizeWord) {
+    // "3 cokes" means cans, not cups at a drive-through
+    const can = food.portions.find(([l]) => /^can( or bottle)?\b/.test(l))
+    return can ? portion(can) : { ...serving(''), guess: null }
+  }
   // "1 burger" should find the portion called "hamburger"
   const p = pickPortion(food, [...phrase, ...tokenize(food.name.split(',')[0])], phrase, q.sizeWord, false)
   if (p) return portion(p)
-  return serving('Used a typical serving')
+  // USDA may call one piece something we did not look for, like "drummette" for a wing.
+  const piece = food.portions.find(([l]) => !NOT_A_PIECE.test(l))
+  if (piece) return portion(piece)
+  return serving(n >= 3 ? `No single-piece size on file, so this is ${fmt(n)} full servings. Tap to fix` : 'Used a typical serving')
 }
 
 export const plural = (u: string, n: number) => (n > 1 && !/^(oz|fl oz|g|kg|mg|lb|ml|l)$/.test(u) ? (/(ch|sh|s|x)$/.test(u) ? u + 'es' : u === 'patty' ? 'patties' : u === 'leaf' ? 'leaves' : u === 'half' ? 'halves' : u + 's') : u)
